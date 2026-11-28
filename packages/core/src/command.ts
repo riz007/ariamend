@@ -9,6 +9,9 @@ const OUTPUT_TAIL_LINES = 40;
 const WITHHELD_ENV =
   /^(ANTHROPIC_|CLAUDE_|ARIAMEND_|INPUT_|AWS_BEARER_TOKEN_BEDROCK$|(GITHUB|GH)(_ENTERPRISE)?_TOKEN$|ACTIONS_ID_TOKEN|ACTIONS_RUNTIME_TOKEN|GITHUB_(ENV|PATH|OUTPUT|STATE|STEP_SUMMARY)$)/i;
 
+// Withheld from project commands, but not secret: redacting them would only hide useful output.
+const NOT_SECRET = new Set(["ARIAMEND_SANDBOX_USER"]);
+
 // Stays in the child's environment, because the project may need it, but never appears in what we keep of the output.
 const SENSITIVE_NAME = /TOKEN|SECRET|KEY|PASSWORD|PASSWD|CREDENTIAL|AUTH|DSN/i;
 
@@ -28,7 +31,7 @@ export function scrubbedEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.Proces
 export function redactSecrets(text: string, env: NodeJS.ProcessEnv = process.env): string {
   let redacted = text;
   for (const [name, value] of Object.entries(env)) {
-    if (value && value.length >= 8 && (WITHHELD_ENV.test(name) || SENSITIVE_NAME.test(name))) {
+    if (value && value.length >= 8 && !NOT_SECRET.has(name) && (WITHHELD_ENV.test(name) || SENSITIVE_NAME.test(name))) {
       redacted = redacted.replaceAll(value, "[redacted]");
     }
   }

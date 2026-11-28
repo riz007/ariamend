@@ -58,6 +58,13 @@ describe("scrubbedEnv", () => {
 });
 
 describe("redactSecrets", () => {
+  it("keeps the sandbox user's name, which is withheld but not secret", () => {
+    const env = { ARIAMEND_SANDBOX_USER: "ariamend-sandbox", ANTHROPIC_API_KEY: "sk-ant-abcdefgh12345678" };
+    expect(redactSecrets("running as ariamend-sandbox with sk-ant-abcdefgh12345678", env)).toBe(
+      "running as ariamend-sandbox with [redacted]",
+    );
+  });
+
   it("removes secret values from text", () => {
     const env = { ANTHROPIC_API_KEY: "sk-ant-test-0000000000", PATH: "/usr/local/bin" };
     expect(redactSecrets("failed with sk-ant-test-0000000000 in /usr/local/bin", env)).toBe(
