@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode } from "@ariamend/core";
@@ -31,6 +31,12 @@ describe("ariamend", () => {
   it("prints usage for --help", async () => {
     expect(await main(["--help"], io())).toBe(ExitCode.Completed);
     expect(out).toContain("ariamend scan");
+  });
+
+  it("prints the package version for --version", async () => {
+    const { version } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+    expect(await main(["--version"], io())).toBe(ExitCode.Completed);
+    expect(out).toBe(`${version}\n`);
   });
 
   it("exits 2 with usage when no command or an unknown one is given", async () => {

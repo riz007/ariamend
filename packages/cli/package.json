@@ -1,6 +1,6 @@
 {
   "name": "ariamend",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Fixes accessibility findings in your storefront's source code, proves each fix with plain-code gates, and opens one reviewed pull request with an evidence pack.",
   "license": "MIT",
   "type": "module",
@@ -11,6 +11,8 @@
     "axe",
     "nuxt",
     "vue",
+    "nextjs",
+    "react",
     "playwright",
     "github-action"
   ],
@@ -23,7 +25,7 @@
     "node": ">=22.18"
   },
   "bin": {
-    "ariamend": "./dist/cli.js"
+    "ariamend": "dist/cli.js"
   },
   "exports": {
     ".": {
@@ -36,10 +38,11 @@
   "files": [
     "dist",
     "prompts",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
-    "build": "tsup && rm -rf prompts && cp -R ../fix/prompts prompts",
+    "build": "tsup && rm -rf prompts && cp -R ../fix/prompts prompts && cp ../../LICENSE LICENSE",
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {

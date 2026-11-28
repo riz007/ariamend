@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { ExitCode, findRepoRoot, printable, readCheckout, runScan } from "@ariamend/core";
 import { anthropicClient, type FixRunReport, runDebt, runFix } from "@ariamend/fix";
@@ -12,6 +13,7 @@ const USAGE = `Usage:
   ariamend install-browser [--with-deps]
   ariamend init
   ariamend eval  [--case glob]            (run from the Ariamend repo)
+  ariamend --version
 
 scan  Start the dev server, scan every configured page and journey, and list the findings.
 fix   Ask Claude for fixes, run each one through the gates, write the evidence pack, and open or
@@ -23,6 +25,14 @@ install-browser  Install the Chromium build this version of ariamend expects.
 action           Run as the GitHub Action. The Action calls this; you do not need to.
 init  Not available yet.
 `;
+
+// src/run.ts in the repo and dist/*.js in the package both sit one folder below package.json.
+function version(): string {
+  const manifest: unknown = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  return typeof manifest === "object" && manifest !== null && "version" in manifest
+    ? String(manifest.version)
+    : "unknown";
+}
 
 export interface Io {
   cwd: string;
@@ -142,6 +152,10 @@ export async function main(argv: string[], io: Io): Promise<ExitCode> {
     io.stdout(USAGE);
     return ExitCode.Completed;
   }
+  if (values.version) {
+    io.stdout(`${version()}\n`);
+    return ExitCode.Completed;
+  }
 
   switch (command) {
     case "scan":
@@ -191,6 +205,7 @@ function parse(argv: string[]) {
       "with-deps": { type: "boolean", default: false },
       json: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
+      version: { type: "boolean", short: "v", default: false },
     },
   });
 }
