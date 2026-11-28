@@ -1,0 +1,164 @@
+{
+  "date": "2026-11-28",
+  "models": [
+    "claude-fable-5-2"
+  ],
+  "promptVersion": "0.3.1",
+  "filter": "react-*",
+  "summary": {
+    "cases": 10,
+    "passed": 10,
+    "fixRate": 1,
+    "regressionRate": 0,
+    "costUsd": 1.1321566,
+    "costPerAcceptedFixUsd": 0.141519575,
+    "refusals": 0,
+    "fallbacks": 0
+  },
+  "results": [
+    {
+      "id": "react-aria-required-attr-gift",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.0905958,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "src/pages/CheckoutPage.tsx",
+        "+ aria-checked={giftWrap}"
+      ]
+    },
+    {
+      "id": "react-button-name-cart-close",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.08957580000000001,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "src/components/CartDrawer.tsx",
+        "- <button type=\"button\" className=\"icon-button cart-drawer__close\" onClick={() => setOpen(false)}>",
+        "+ <button type=\"button\" className=\"icon-button cart-drawer__close\" aria-label=\"Close cart\" onClick={() => setOpen(false)}>"
+      ]
+    },
+    {
+      "id": "react-button-name-wishlist",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.09760080000000002,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "src/components/ProductCard.tsx",
+        "+ aria-label={`Save ${product.name} to wishlist`}"
+      ]
+    },
+    {
+      "id": "react-color-contrast-badge",
+      "passed": true,
+      "status": "suggested",
+      "attempts": 1,
+      "costUsd": 0.1144906,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "src/styles.css",
+        "- color: #fff;",
+        "+ color: var(--ink);"
+      ]
+    },
+    {
+      "id": "react-color-contrast-errors",
+      "passed": true,
+      "status": "suggested",
+      "attempts": 1,
+      "costUsd": 0.1602,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "src/styles.css",
+        "- --error: #f0616d;",
+        "+ --error: #b42318;"
+      ]
+    },
+    {
+      "id": "react-image-alt-lifestyle",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.09206560000000003,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "src/pages/ProductPage.tsx",
+        "- <img className=\"product__lifestyle\" src=\"/images/lifestyle.svg\" width={400} height={300} />",
+        "+ <img className=\"product__lifestyle\" src=\"/images/lifestyle.svg\" alt=\"\" width={400} height={300} />"
+      ]
+    },
+    {
+      "id": "react-label-newsletter",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.1019284,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "src/components/NewsletterForm.tsx",
+        "+ <label htmlFor=\"newsletter-email\">Email</label>",
+        "+ id=\"newsletter-email\""
+      ]
+    },
+    {
+      "id": "react-link-name-promo",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.13436520000000002,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "src/components/PromoBanner.tsx",
+        "- <a href=\"/products/canvas-pack\" className=\"icon-button promo__link\">",
+        "+ <a href=\"/products/canvas-pack\" className=\"icon-button promo__link\" aria-label=\"View Canvas Day Pack\">"
+      ]
+    },
+    {
+      "id": "react-list-specs",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 2,
+      "costUsd": 0.147455,
+      "reasons": [],
+      "gateFailures": [
+        "safety: src/components/SpecList.tsx: removes, moves or rewrites <span>. Fix it in place instead"
+      ],
+      "diff": [
+        "src/components/SpecList.tsx",
+        "- <div key={label} className=\"specs__row\">",
+        "- </div>",
+        "+ <li key={label} className=\"specs__row\">",
+        "+ </li>"
+      ]
+    },
+    {
+      "id": "react-select-name-size",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.10387940000000001,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "src/components/SizePicker.tsx",
+        "- <span className=\"size-picker__label\">Size</span>",
+        "- <select value={size} onChange={(event) => setSize(event.target.value)} className=\"size-picker__select\">",
+        "+ <span id=\"size-picker-label\" className=\"size-picker__label\">Size</span>",
+        "+ <select value={size} onChange={(event) => setSize(event.target.value)} className=\"size-picker__select\" aria-labelledby=\"size-picker-label\">"
+      ]
+    }
+  ]
+}

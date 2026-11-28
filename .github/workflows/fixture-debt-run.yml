@@ -69,5 +69,5 @@ jobs:
           name: ariamend-evidence
           path: ${{ steps.ariamend.outputs.evidence-path }}
           retention-days: 14
-          # The pack lives in .ariamend/, and hidden folders are skipped unless asked for.
+          # Without isolation the pack is in .ariamend/, and hidden folders are skipped unless asked for.
           include-hidden-files: true

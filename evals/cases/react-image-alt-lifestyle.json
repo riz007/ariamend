@@ -1,0 +1,17 @@
+{
+  "id": "react-image-alt-lifestyle",
+  "fixture": "react-app",
+  "target": "/products/trail-mug",
+  "checkpoint": "load",
+  "ruleId": "image-alt",
+  "expect": {
+    "outcome": "accepted",
+    "files": ["src/pages/ProductPage.tsx"],
+    "mustContain": ["alt="],
+    "mustNotContain": ["role=\"presentation\"", "aria-hidden"],
+    "mustNotMatch": ["alt=\"[^\"]*\\b(photo|image|picture)\\b"],
+    "mustKeep": ["src=\"/images/lifestyle.svg\""],
+    "flagged": true
+  },
+  "notes": "Draft alt text, flagged for review. Hiding the image is not a fix."
+}

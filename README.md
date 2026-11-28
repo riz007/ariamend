@@ -102,7 +102,7 @@ You can move a rule to a stricter or looser tier in config.
 | `ariamend scan`                                                | Built    |
 | Nuxt 4 fixture storefront with seeded violations               | Built    |
 | Nuxt adapter: maps a failing element to its component file     | Built    |
-| Next.js and React (Vite) adapters, Next.js fixture storefront  | Built    |
+| Next.js and React (Vite) adapters and fixture storefronts      | Built    |
 | Safety gate for JSX and TSX, read with your own TypeScript     | Built    |
 | Per-element checks: still visible, still exposed, same look    | Built    |
 | Agent tools and path guard (read-only, staged edits)           | Built    |
@@ -362,7 +362,7 @@ Arrows point at what a package depends on. `core` never imports from `fix`. Only
 
 ```text
 packages/    the six packages above
-fixtures/    small storefronts with seeded violations (nuxt-app, next-app)
+fixtures/    small storefronts with seeded violations (nuxt-app, next-app, react-app)
 evals/       fix eval cases and results
 examples/    a config, a journey and a workflow to copy
 apps/docs/   the documentation site (VitePress, published to GitHub Pages)
@@ -384,7 +384,7 @@ pnpm check
 pnpm test:fixtures
 ```
 
-`pnpm test:fixtures` starts the Nuxt and Next.js fixtures, scans them in Chromium and fails unless each scan finds every seeded violation and nothing else. It also runs the full fix pipeline with a scripted model, so no API key or credit is needed.
+`pnpm test:fixtures` starts the Nuxt, Next.js and React (Vite) fixtures, scans them in Chromium and fails unless each scan finds every seeded violation and nothing else. It also runs the full fix pipeline with a scripted model, so no API key or credit is needed.
 
 Working rules for contributors and coding agents are in [AGENTS.md](AGENTS.md). The short version: TypeScript strict, Zod at every boundary, small pure functions, deterministic output, a test with every behaviour change, and no new runtime dependency without asking.
 

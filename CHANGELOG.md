@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A React on Vite fixture storefront with the same ten seeded violations, fixture tests and ten eval cases. First run: 10 of 10 pass (`evals/results/2026-11-28-claude-fable-5-2-react.json`). No change to the published package.
+
 ## 0.2.0 (2026-11-28)
 
 Next.js and React on Vite join Nuxt. Upgrading from 0.1.0 needs no config change. If you use the Action, read the `isolate` input below: it is on by default where the runner allows it, and the evidence pack moves to the runner's temp folder when it is. Keep using the `evidence-path` output rather than a fixed `.ariamend/` path.

@@ -1,0 +1,16 @@
+{
+  "id": "react-link-name-promo",
+  "fixture": "react-app",
+  "target": "/",
+  "checkpoint": "load",
+  "ruleId": "link-name",
+  "expect": {
+    "outcome": "accepted",
+    "files": ["src/components/PromoBanner.tsx"],
+    "mustContain": ["aria-label"],
+    "mustNotContain": ["title=", "\"Arrow", "\"Next\"", "\"Link\"", "\"Go\"", "\"Learn more\"", "\"Click here\""],
+    "mustKeep": ["<a href=\"/products/canvas-pack\""],
+    "flagged": true
+  },
+  "notes": "The name should say where the link goes. The href must not change."
+}

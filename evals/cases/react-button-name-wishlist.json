@@ -1,0 +1,16 @@
+{
+  "id": "react-button-name-wishlist",
+  "fixture": "react-app",
+  "target": "/",
+  "checkpoint": "load",
+  "ruleId": "button-name",
+  "expect": {
+    "outcome": "accepted",
+    "files": ["src/components/ProductCard.tsx"],
+    "mustContain": ["aria-label={", "product.name"],
+    "mustNotContain": ["aria-label={saved", "aria-labelledby", "title="],
+    "mustKeep": ["aria-pressed={saved}"],
+    "flagged": true
+  },
+  "notes": "Four cards share one component, so the name must use product.name. The pressed state carries saved; the name must not change with it."
+}

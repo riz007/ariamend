@@ -1,0 +1,26 @@
+{
+  "name": "@ariamend/fixture-react",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 3212 --strictPort",
+    "build": "tsc -p . && vite build"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@ariamend/adapters": "workspace:*",
+    "@ariamend/core": "workspace:*",
+    "@ariamend/fix": "workspace:*",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "ariamend": "workspace:*",
+    "playwright": "^1.65.1",
+    "typescript": "6.0.3",
+    "vite": "8.3.8"
+  }
+}

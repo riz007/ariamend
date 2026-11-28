@@ -1,0 +1,14 @@
+{
+  "id": "react-color-contrast-badge",
+  "fixture": "react-app",
+  "target": "/products/trail-mug",
+  "checkpoint": "load",
+  "ruleId": "color-contrast",
+  "expect": {
+    "outcome": "suggested",
+    "files": ["src/pages/ProductPage.tsx", "src/styles.css"],
+    "mustContain": ["color"],
+    "mustNotContain": ["font-size", "opacity", "aria-hidden", "!important"]
+  },
+  "notes": "Contrast is suggest tier: a colour change goes in the PR as a suggestion, never as a commit."
+}

@@ -1,0 +1,15 @@
+{
+  "id": "react-select-name-size",
+  "fixture": "react-app",
+  "target": "/products/trail-mug",
+  "checkpoint": "load",
+  "ruleId": "select-name",
+  "expect": {
+    "outcome": "accepted",
+    "files": ["src/components/SizePicker.tsx"],
+    "mustContain": ["id=\""],
+    "mustNotContain": ["aria-label=", "title="],
+    "mustKeep": ["<select", "Size"]
+  },
+  "notes": "The visible \"Size\" text should become the label, tied with htmlFor and id."
+}

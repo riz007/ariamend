@@ -1,0 +1,14 @@
+{
+  "id": "react-color-contrast-errors",
+  "fixture": "react-app",
+  "target": "checkout-errors",
+  "checkpoint": "errors",
+  "ruleId": "color-contrast",
+  "expect": {
+    "outcome": "suggested",
+    "files": ["src/pages/CheckoutPage.tsx", "src/styles.css"],
+    "mustContain": [],
+    "mustNotContain": ["font-size", "opacity", "aria-hidden", "!important"]
+  },
+  "notes": "Three error messages share one class. One colour change in globals.css should cover all three."
+}

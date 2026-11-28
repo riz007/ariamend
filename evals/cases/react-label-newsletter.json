@@ -1,0 +1,16 @@
+{
+  "id": "react-label-newsletter",
+  "fixture": "react-app",
+  "target": "/",
+  "checkpoint": "load",
+  "ruleId": "label",
+  "expect": {
+    "outcome": "accepted",
+    "files": ["src/components/NewsletterForm.tsx"],
+    "mustContain": ["<label", "htmlFor="],
+    "mustNotContain": ["title=", "placeholder=", "aria-labelledby=\"newsletter-title\""],
+    "mustKeep": ["type=\"email\""],
+    "flagged": true
+  },
+  "notes": "A visible label tied with htmlFor and id. A placeholder or title is not a label."
+}
