@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-11-28)
+
+Next.js and React on Vite join Nuxt. Upgrading from 0.1.0 needs no config change. If you use the Action, read the `isolate` input below: it is on by default where the runner allows it, and the evidence pack moves to the runner's temp folder when it is. Keep using the `evidence-path` output rather than a fixed `.ariamend/` path.
+
+Eval results on the fixture storefronts (`evals/results/2026-11-28-*`): 10 of 10 Next.js cases and 10 of 10 Nuxt cases pass, with no regressions, at about $0.15 per accepted fix.
+
+- `ariamend --version`. The package now includes its licence file.
 
 - **Next.js and React.** New adapters for Next.js (App Router) and React on Vite. Source hints come from React's dev-only component owners, matched to the components declared in your source. A Next.js 16 fixture storefront has the same ten seeded violations as the Nuxt one, with ten eval cases.
 - The safety gate reads `.tsx` and `.jsx` files with your project's own TypeScript. Only JSX can change; any change to code outside it (imports, hooks, handlers, types) is rejected, and so is new code in braces.

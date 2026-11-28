@@ -6,7 +6,7 @@ Ariamend scans a storefront's dev build, asks Claude for the smallest source cha
 
 Works with Nuxt and Vue, Next.js, and React on Vite.
 
-> **Status: early (0.1.0).** Scanning, gated fixing, the evidence pack, pull request delivery and the GitHub Action work on Nuxt in the 0.1.0 release. Next.js and React support is on `main` and will ship in 0.2.0. Expect rough edges, and review every pull request it opens. See [What works today](#what-works-today) before you plan around it.
+> **Status: early (0.2.0).** Scanning, gated fixing, the evidence pack, pull request delivery and the GitHub Action work on Nuxt, Next.js and React on Vite. Expect rough edges, and review every pull request it opens. See [What works today](#what-works-today) before you plan around it.
 
 [![npm](https://img.shields.io/npm/v/ariamend)](https://www.npmjs.com/package/ariamend)
 
@@ -113,7 +113,7 @@ You can move a rule to a stricter or looser tier in config.
 | One pull request per run, updated instead of duplicated        | Built    |
 | GitHub Action (runs from this repository's checkout)           | Built    |
 | `ariamend` npm package (CLI and config API), packed and tested | Built    |
-| npm release 0.1.0 and the `v0` Action tag                      | Released |
+| npm releases 0.1.0 (Nuxt) and 0.2.0 (Next.js, React), `v0` tag | Released |
 | AccessLint engine, SARIF import                                | Planned  |
 
 ### Install
@@ -221,7 +221,7 @@ Each run also writes an **evidence pack** to `.ariamend/` next to your config:
 - `ariamend-evidence.json`: the same, for tooling.
 - `screenshots/`: before and after images of every page a fix touched.
 
-The pull request body carries the summary table. In GitHub Actions, upload `.ariamend/` as an artifact so reviewers can open the full pack; the example workflow does this.
+The pull request body carries the summary table. In GitHub Actions the pack is written to the runner's temp folder when project commands run as a separate user, so upload the folder named by the Action's `evidence-path` output; the example workflow does this.
 
 ```bash
 GITHUB_TOKEN=... GITHUB_REPOSITORY=owner/repo node ../../packages/cli/dist/cli.js fix
@@ -333,7 +333,7 @@ It is also not an overlay. It changes your source code through pull requests and
 | 3         | Pull request delivery, evidence pack, GitHub Action                                  | Built    |
 | 3.1       | One public npm package; the Action runs the project's installed copy                 | Built    |
 | 3.2       | npm release 0.1.0 and the `v0` Action tag                                            | Released |
-| 4a        | Next.js and React adapters, JSX safety gate, Next.js fixture                         | Built    |
+| 4a        | Next.js and React adapters, JSX safety gate, Next.js fixture; npm release 0.2.0      | Released |
 | 4b        | AccessLint engine option, SARIF import                                               | Planned  |
 | 5         | Fix-on-label for open pull requests                                                  | Planned  |
 | Later     | SvelteKit, Astro, Hydrogen, as people ask                                            | Planned  |

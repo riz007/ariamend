@@ -1,0 +1,165 @@
+{
+  "date": "2026-11-28",
+  "models": [
+    "claude-fable-5-2"
+  ],
+  "promptVersion": "0.3.1",
+  "filter": "nuxt-*",
+  "summary": {
+    "cases": 10,
+    "passed": 10,
+    "fixRate": 1,
+    "regressionRate": 0,
+    "costUsd": 1.130533,
+    "costPerAcceptedFixUsd": 0.141316625,
+    "refusals": 0,
+    "fallbacks": 0
+  },
+  "results": [
+    {
+      "id": "nuxt-aria-required-attr-gift",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.08849320000000002,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "app/pages/checkout.vue",
+        "- <div class=\"gift-wrap\" role=\"checkbox\" tabindex=\"0\" @click=\"giftWrap = !giftWrap\" @keydown.space.prevent=\"giftWrap = !giftWrap\">",
+        "+ <div class=\"gift-wrap\" role=\"checkbox\" tabindex=\"0\" :aria-checked=\"giftWrap\" @click=\"giftWrap = !giftWrap\" @keydown.space.prevent=\"giftWrap = !giftWrap\">"
+      ]
+    },
+    {
+      "id": "nuxt-button-name-cart-close",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.0934572,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "app/components/CartDrawer.vue",
+        "- <button type=\"button\" class=\"icon-button cart-drawer__close\" @click=\"open = false\">",
+        "+ <button type=\"button\" class=\"icon-button cart-drawer__close\" aria-label=\"Close cart\" @click=\"open = false\">"
+      ]
+    },
+    {
+      "id": "nuxt-button-name-wishlist",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.1033848,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "app/components/ProductCard.vue",
+        "- <button type=\"button\" class=\"icon-button product-card__wishlist\" :aria-pressed=\"saved\" @click=\"saved = !saved\">",
+        "+ <button type=\"button\" class=\"icon-button product-card__wishlist\" :aria-label=\"`Save ${product.name} to wishlist`\" :aria-pressed=\"saved\" @click=\"saved = !saved\">"
+      ]
+    },
+    {
+      "id": "nuxt-color-contrast-badge",
+      "passed": true,
+      "status": "suggested",
+      "attempts": 1,
+      "costUsd": 0.11741220000000002,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "app/pages/products/[slug].vue",
+        "- color: #fff;",
+        "+ color: var(--ink);"
+      ]
+    },
+    {
+      "id": "nuxt-color-contrast-errors",
+      "passed": true,
+      "status": "suggested",
+      "attempts": 1,
+      "costUsd": 0.1760872,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "app/assets/main.css",
+        "- --error: #f0616d;",
+        "+ --error: #b42318;"
+      ]
+    },
+    {
+      "id": "nuxt-image-alt-lifestyle",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.0913438,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "app/pages/products/[slug].vue",
+        "- <img class=\"product__lifestyle\" src=\"/images/lifestyle.svg\" width=\"400\" height=\"300\" />",
+        "+ <img class=\"product__lifestyle\" src=\"/images/lifestyle.svg\" alt=\"\" width=\"400\" height=\"300\" />"
+      ]
+    },
+    {
+      "id": "nuxt-label-newsletter",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.09372240000000001,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "app/components/NewsletterForm.vue",
+        "- <input v-model=\"email\" class=\"newsletter__input\" type=\"email\" name=\"email\" autocomplete=\"email\" required />",
+        "+ <label for=\"newsletter-email\">Email</label>",
+        "+ <input id=\"newsletter-email\" v-model=\"email\" class=\"newsletter__input\" type=\"email\" name=\"email\" autocomplete=\"email\" required />"
+      ]
+    },
+    {
+      "id": "nuxt-link-name-promo",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.14402060000000003,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "app/components/PromoBanner.vue",
+        "- <NuxtLink to=\"/products/canvas-pack\" class=\"icon-button promo__link\">",
+        "+ <NuxtLink to=\"/products/canvas-pack\" class=\"icon-button promo__link\" aria-label=\"View the Canvas Day Pack\">"
+      ]
+    },
+    {
+      "id": "nuxt-list-specs",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.1069244,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "app/components/SpecList.vue",
+        "- <div v-for=\"[label, value] in specs\" :key=\"label\" class=\"specs__row\">",
+        "- </div>",
+        "+ <li v-for=\"[label, value] in specs\" :key=\"label\" class=\"specs__row\">",
+        "+ </li>"
+      ]
+    },
+    {
+      "id": "nuxt-select-name-size",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.11568720000000002,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "app/components/SizePicker.vue",
+        "- <span class=\"size-picker__label\">Size</span>",
+        "- <select v-model=\"size\" class=\"size-picker__select\">",
+        "+ <span id=\"size-picker-label\" class=\"size-picker__label\">Size</span>",
+        "+ <select v-model=\"size\" class=\"size-picker__select\" aria-labelledby=\"size-picker-label\">"
+      ]
+    }
+  ]
+}

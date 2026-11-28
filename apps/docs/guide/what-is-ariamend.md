@@ -31,6 +31,6 @@ AI coding agents can write those fixes, but an unreviewed agent diff is a liabil
 
 ## Current status
 
-Ariamend is early. Version 0.1.0 supports Nuxt. Next.js and React support is on `main` and ships in 0.2.0. Review every pull request it opens.
+Ariamend is early. Version 0.2.0 supports Nuxt and Vue, Next.js (App Router) and React on Vite. Review every pull request it opens.
 
 Next: [Getting started](./getting-started).

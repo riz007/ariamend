@@ -1,0 +1,162 @@
+{
+  "date": "2026-11-28",
+  "models": [
+    "claude-fable-5-2"
+  ],
+  "promptVersion": "0.3.1",
+  "filter": "next-*",
+  "summary": {
+    "cases": 10,
+    "passed": 10,
+    "fixRate": 1,
+    "regressionRate": 0,
+    "costUsd": 1.1997190000000002,
+    "costPerAcceptedFixUsd": 0.14996487500000003,
+    "refusals": 0,
+    "fallbacks": 0
+  },
+  "results": [
+    {
+      "id": "next-aria-required-attr-gift",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.09655060000000001,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "app/checkout/page.tsx",
+        "+ aria-checked={giftWrap}"
+      ]
+    },
+    {
+      "id": "next-button-name-cart-close",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.09258240000000001,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "components/CartDrawer.tsx",
+        "- <button type=\"button\" className=\"icon-button cart-drawer__close\" onClick={() => setOpen(false)}>",
+        "+ <button type=\"button\" className=\"icon-button cart-drawer__close\" aria-label=\"Close cart\" onClick={() => setOpen(false)}>"
+      ]
+    },
+    {
+      "id": "next-button-name-wishlist",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.10488560000000001,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "components/ProductCard.tsx",
+        "+ aria-label={`Save ${product.name} to wishlist`}"
+      ]
+    },
+    {
+      "id": "next-color-contrast-badge",
+      "passed": true,
+      "status": "suggested",
+      "attempts": 1,
+      "costUsd": 0.1391848,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "app/globals.css",
+        "- color: #fff;",
+        "+ color: var(--ink);"
+      ]
+    },
+    {
+      "id": "next-color-contrast-errors",
+      "passed": true,
+      "status": "suggested",
+      "attempts": 1,
+      "costUsd": 0.17579980000000003,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "app/globals.css",
+        "- --error: #f0616d;",
+        "+ --error: #b42318;"
+      ]
+    },
+    {
+      "id": "next-image-alt-lifestyle",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.09817880000000001,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "app/products/[slug]/page.tsx",
+        "- <img className=\"product__lifestyle\" src=\"/images/lifestyle.svg\" width={400} height={300} />",
+        "+ <img className=\"product__lifestyle\" src=\"/images/lifestyle.svg\" alt=\"\" width={400} height={300} />"
+      ]
+    },
+    {
+      "id": "next-label-newsletter",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.14228920000000003,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "components/NewsletterForm.tsx",
+        "+ <label htmlFor=\"newsletter-email\">Email</label>",
+        "+ id=\"newsletter-email\""
+      ]
+    },
+    {
+      "id": "next-link-name-promo",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.10822960000000001,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "components/PromoBanner.tsx",
+        "- <Link href=\"/products/canvas-pack\" className=\"icon-button promo__link\">",
+        "+ <Link href=\"/products/canvas-pack\" className=\"icon-button promo__link\" aria-label=\"Shop the autumn field kit\">"
+      ]
+    },
+    {
+      "id": "next-list-specs",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.12264700000000002,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "components/SpecList.tsx",
+        "- <div key={label} className=\"specs__row\">",
+        "- </div>",
+        "+ <li key={label} className=\"specs__row\">",
+        "+ </li>"
+      ]
+    },
+    {
+      "id": "next-select-name-size",
+      "passed": true,
+      "status": "accepted",
+      "attempts": 1,
+      "costUsd": 0.11937120000000001,
+      "reasons": [],
+      "gateFailures": [],
+      "diff": [
+        "components/SizePicker.tsx",
+        "- <span className=\"size-picker__label\">Size</span>",
+        "- <select value={size} onChange={(event) => setSize(event.target.value)} className=\"size-picker__select\">",
+        "+ <span id=\"size-picker-label\" className=\"size-picker__label\">Size</span>",
+        "+ <select value={size} onChange={(event) => setSize(event.target.value)} className=\"size-picker__select\" aria-labelledby=\"size-picker-label\">"
+      ]
+    }
+  ]
+}

@@ -2,12 +2,12 @@
 
 Ariamend detects your framework from `package.json`, or you can set `app.framework` in the config.
 
-| Framework                  | Status                    | Files it edits   |
-| -------------------------- | ------------------------- | ---------------- |
-| Nuxt and Vue               | Released in 0.1.0         | `.vue` templates |
-| Next.js (App Router)       | On `main`, ships in 0.2.0 | `.tsx`, `.jsx`   |
-| React on Vite              | On `main`, ships in 0.2.0 | `.tsx`, `.jsx`   |
-| SvelteKit, Astro, Hydrogen | When people ask           |                  |
+| Framework                  | Status            | Files it edits   |
+| -------------------------- | ----------------- | ---------------- |
+| Nuxt and Vue               | Released in 0.1.0 | `.vue` templates |
+| Next.js (App Router)       | Released in 0.2.0 | `.tsx`, `.jsx`   |
+| React on Vite              | Released in 0.2.0 | `.tsx`, `.jsx`   |
+| SvelteKit, Astro, Hydrogen | When people ask   |                  |
 
 ## Nuxt and Vue
 

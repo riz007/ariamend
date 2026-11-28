@@ -12,7 +12,7 @@ Ariamend burns down accessibility debt in storefront source code. On a schedule 
 
 We do not sell detection. Free tools already do that. We scan only so the fix engine has findings and so the rescan gate can work.
 
-**Current milestone: M4a (Next.js and React) is built and waiting for the maintainer's review.** `ariamend@0.1.0` (Nuxt) is published; Next.js and React support, the JSX safety gate and the review hardening are unreleased. Only the maintainer publishes or tags anything. The M0 kill test runs in parallel by maintainer decision, and its work lives in `docs/internal/research/m0/`.
+**Current milestone: M4a (Next.js and React) is built and prepared as `ariamend@0.2.0`.** `ariamend@0.1.0` (Nuxt) is published; 0.2.0 waits for the maintainer to publish it. Only the maintainer publishes or tags anything. The M0 kill test runs in parallel by maintainer decision, and its work lives in `docs/internal/research/m0/`.
 
 The whole repo is MIT licensed.
 
