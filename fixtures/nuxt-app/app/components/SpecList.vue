@@ -5,10 +5,10 @@ defineProps<{ specs: string[][] }>();
 <template>
   <!-- ariamend-seed: list rows are divs directly inside a ul -->
   <ul class="specs">
-    <div v-for="[label, value] in specs" :key="label" class="specs__row">
+    <li v-for="[label, value] in specs" :key="label" class="specs__row">
       <span class="specs__label">{{ label }}</span>
       <span>{{ value }}</span>
-    </div>
+    </li>
   </ul>
 </template>
 
