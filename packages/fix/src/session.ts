@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readInside } from "@ariamend/core";
 import type { FileChange } from "./diff.js";
 import { MAX_FILE_BYTES, type PathPolicy, resolveAllowedFile } from "./paths.js";
 import type { StagedEdit } from "./types.js";
@@ -24,7 +24,7 @@ export class EditSession {
     if (file.size > MAX_FILE_BYTES) return { ok: false, reason: "file is larger than 200 KB" };
 
     try {
-      return { ok: true, path: file.path, content: await readFile(file.absolute, "utf8") };
+      return { ok: true, path: file.path, content: await readInside(file.absolute, this.policy.root) };
     } catch {
       return { ok: false, reason: "file could not be read" };
     }

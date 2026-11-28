@@ -75,7 +75,7 @@ export async function runDebt<Existing extends ExistingPullRequest>(
     cwd: options.cwd,
     ...(options.configPath !== undefined ? { configPath: options.configPath } : {}),
     dryRun: false,
-    baseline: options.checkedOut,
+    baseline: { commit: options.checkedOut, repoRoot: options.repoRoot },
     client: options.client,
     coveredByOpenPr: new Set(existing.value?.covered ?? []),
     lockedFiles: new Set(

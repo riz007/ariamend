@@ -21,9 +21,10 @@ Include what you ran, what you expected and what happened. A failing input for t
 - **Your project's own code runs** during the checks, rescan and build gates. On Linux runners with passwordless sudo, such as GitHub's hosted Ubuntu runners, the Action runs it as a separate user, `ariamend-sandbox`, which:
   - cannot read `.git`, the runner's temp folder (where the evidence pack is written) or Ariamend's process environment, which holds the API key;
   - cannot change `node_modules`, apart from the `.cache`, `.vite` and `.vite-temp` folders dev servers write to, and cannot rename `.git` or `node_modules`;
-  - can still change the rest of the workspace. Ariamend refuses to edit a file that no longer matches the checked-out commit, so those changes never reach a pull request. Build output and caches it writes can still be read by later steps in the job, such as `actions/cache`;
+  - can still change the rest of the workspace while Ariamend runs. Ariamend refuses to edit a file that no longer matches the checked-out commit, so those changes never reach a pull request. It reads files by opening them once, without following links, and checks the open file is inside the project, so a swapped path cannot make it read something else. Every tool result is also stripped of secrets before it reaches the model;
+  - has everything it created removed, and tracked files reset to the commit, when the run ends, so later steps do not run code it wrote (`.npmrc`, `.pnpmfile.cjs`, an edited `package.json`). Do not run workspace code in a step that holds secrets if Ariamend's last step warns that the workspace still differs;
   - has network access, and can read anything on the machine that any user can read;
-  - is stopped, with everything it started, when the run ends.
+  - runs with `no_new_privs`, so it cannot gain privileges through `sudo` or any setuid program, and is stopped, with everything it started, when the run ends.
 
   Code that ran before Ariamend, such as install scripts during `pnpm install`, ran as the runner and is not contained. On macOS or Windows runners, runners without sudo, with `isolate: false`, or in local runs, project commands run as your own user with the permissions of the CI job. In every case, check out with `persist-credentials: false`, as the example workflow does, and give the job only `contents: write` and `pull-requests: write`.
 - **Code and page snippets are sent to the Anthropic API** under your key and Anthropic's commercial terms.

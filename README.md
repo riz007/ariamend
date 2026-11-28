@@ -10,6 +10,8 @@ Works with Nuxt and Vue, Next.js, and React on Vite.
 
 [![npm](https://img.shields.io/npm/v/ariamend)](https://www.npmjs.com/package/ariamend)
 
+**Documentation:** [riz007.github.io/ariamend](https://riz007.github.io/ariamend/)
+
 The name is ARIA plus _mend_: it repairs accessibility in your source code rather than reporting on it.
 
 ---
@@ -363,6 +365,7 @@ packages/    the six packages above
 fixtures/    small storefronts with seeded violations (nuxt-app, next-app)
 evals/       fix eval cases and results
 examples/    a config, a journey and a workflow to copy
+apps/docs/   the documentation site (VitePress, published to GitHub Pages)
 ```
 
 ## Development

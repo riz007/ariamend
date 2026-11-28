@@ -56,10 +56,40 @@ export function sandboxUser(env: NodeJS.ProcessEnv = process.env, platform = pro
   return user;
 }
 
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
 /**
- * How a project command is started. Sandboxed, sudo runs it as the sandbox user with that user's HOME and
- * our PATH (sudo would otherwise reset PATH and lose the runner's Node), and setsid gives it a process group
- * of its own that the sandbox user can stop. `-n` fails at once instead of waiting for a password.
+ * The argv, after sudo, that runs a program as the sandbox user. sudo only makes us root; setpriv then
+ * switches to the user. Runners differ in which sudo they ship (Ubuntu 26.04 uses sudo-rs), and they handle
+ * -u, -E and the environment differently, so neither the switch nor the environment is left to sudo.
+ * `--no-new-privs` keeps the sandbox from gaining privileges through sudo or any setuid program.
+ * `env -i` gives it exactly the scrubbed environment, and its own HOME.
+ */
+export function asSandbox(user: string, env: NodeJS.ProcessEnv, program: readonly string[]): string[] {
+  const pairs = Object.entries(env)
+    .filter(([name, value]) => value !== undefined && ENV_NAME.test(name) && name !== "HOME")
+    .map(([name, value]) => `${name}=${value}`)
+    .sort();
+  return [
+    "-n",
+    "--",
+    "/usr/bin/setpriv",
+    `--reuid=${user}`,
+    `--regid=${user}`,
+    "--init-groups",
+    "--no-new-privs",
+    "--",
+    "/usr/bin/env",
+    "-i",
+    ...pairs,
+    `HOME=/home/${user}`,
+    ...program,
+  ];
+}
+
+/**
+ * How a project command is started. Sandboxed, it runs as the sandbox user (see asSandbox), and setsid
+ * gives it a process group of its own that the sandbox user can stop.
  */
 export function invocation(
   command: string,
@@ -69,23 +99,7 @@ export function invocation(
   if (user === undefined) return { file: command, args: [], shell: true };
   return {
     file: SUDO,
-    args: [
-      "-n",
-      "-E",
-      "-H",
-      "-u",
-      user,
-      "--",
-      "env",
-      `PATH=${env.PATH ?? "/usr/local/bin:/usr/bin:/bin"}`,
-      "setsid",
-      "-w",
-      "/bin/sh",
-      "-c",
-      GROUP_SCRIPT,
-      "ariamend",
-      command,
-    ],
+    args: asSandbox(user, env, ["/usr/bin/setsid", "-w", "/bin/sh", "-c", GROUP_SCRIPT, "ariamend", command]),
     shell: false,
   };
 }
@@ -139,18 +153,14 @@ function signalTree(child: ChildProcess, signal: NodeJS.Signals): void {
     const pid = child.pid;
     spawn(
       SUDO,
-      [
-        "-n",
-        "-u",
-        sandbox.user,
-        "--",
+      asSandbox(sandbox.user, {}, [
         "/bin/sh",
         "-c",
         'kill -s "$1" -- "-$2"',
         "ariamend",
         signal.replace(/^SIG/, ""),
         String(sandbox.group),
-      ],
+      ]),
       { stdio: "ignore" },
     )
       .once("error", () => {})
@@ -182,7 +192,7 @@ function signalTree(child: ChildProcess, signal: NodeJS.Signals): void {
 export async function stopSandboxProcesses(user: string | undefined = sandboxUser()): Promise<void> {
   if (user === undefined) return;
   await new Promise<void>((done) => {
-    spawn(SUDO, ["-n", "-u", user, "--", "/bin/sh", "-c", "kill -9 -1"], { stdio: "ignore" })
+    spawn(SUDO, asSandbox(user, {}, ["/bin/sh", "-c", "kill -9 -1"]), { stdio: "ignore" })
       .once("error", () => done())
       .once("exit", () => done());
   });

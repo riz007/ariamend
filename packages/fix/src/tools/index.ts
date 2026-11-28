@@ -1,5 +1,5 @@
 import type { SourceHint } from "@ariamend/adapters";
-import { type Finding, isSimpleGlob, matchesGlob } from "@ariamend/core";
+import { type Finding, isSimpleGlob, matchesGlob, redactSecrets } from "@ariamend/core";
 import { z } from "zod";
 import type { EditSession } from "../session.js";
 import type { DesignTokens } from "./design-tokens.js";
@@ -106,7 +106,9 @@ export interface ToolResult {
 }
 
 const error = (message: string): ToolResult => ({ content: `Error: ${message}`, isError: true });
-const text = (content: string): ToolResult => ({ content, isError: false });
+// Every result passes through here on its way to the model. Secrets are removed even from content that
+// should never hold them, in case a read was raced or a page echoed one back.
+const text = (content: string): ToolResult => ({ content: redactSecrets(content), isError: false });
 
 async function readAllowed(context: ToolContext, glob: string | undefined) {
   const files: Array<{ path: string; content: string }> = [];

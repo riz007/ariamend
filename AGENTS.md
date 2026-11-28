@@ -27,7 +27,7 @@ packages/cli/       the public `ariamend` package: CLI and config API. Bundles t
 packages/action/    GitHub Action entry (root action.yml calls it)
 fixtures/           small storefront apps with seeded violations
 evals/              fix eval cases and results
-docs/               user docs
+apps/docs/          documentation site (VitePress, GitHub Pages). Keep it in step with behaviour
 docs/internal/      SPEC.md, DECISIONS.md and M0 research (git-ignored)
 ```
 

@@ -1,5 +1,5 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { adapterFor, detectAdapter, type FrameworkAdapter, type SourceHint } from "@ariamend/adapters";
 import {
@@ -15,9 +15,11 @@ import {
   type ResolvedConfig,
   type Result,
   readCommitted,
+  readInside,
   runCommand,
   scanTargets,
   startDevServer,
+  stopSandboxProcesses,
 } from "@ariamend/core";
 import { type Browser, chromium } from "playwright";
 import { Agent, type AgentStop, type ModelClient } from "./agent.js";
@@ -53,8 +55,8 @@ export interface RunFixOptions {
   configPath?: string;
   /** Either way the working tree is restored. A real run also returns the gated file contents for delivery. */
   dryRun: boolean;
-  /** The checked-out commit. Files must match it when first edited (see Workspace). */
-  baseline?: string;
+  /** The checked-out commit and the top of its checkout. Files must match it when first edited (see Workspace). */
+  baseline?: { commit: string; repoRoot: string };
   client: ModelClient;
   /** Fingerprints an open Ariamend pull request already fixes. They are skipped. */
   coveredByOpenPr?: ReadonlySet<string>;
@@ -403,7 +405,7 @@ async function saveScreenshots(
 async function customDelimiters(root: string): Promise<string | undefined> {
   const names = await readdir(root).catch(() => [] as string[]);
   for (const name of names.filter((file) => /^(?:nuxt|vite|vue)\.config\.[cm]?[jt]s$/.test(file)).sort()) {
-    if (/\bdelimiters\b/.test(await readFile(join(root, name), "utf8"))) return name;
+    if (/\bdelimiters\b/.test(await readInside(join(root, name), root))) return name;
   }
   return undefined;
 }
@@ -473,7 +475,14 @@ export async function runFix(options: RunFixOptions): Promise<Result<FixRun>> {
   const baseline = options.baseline;
   const workspace = new Workspace(
     policy,
-    baseline === undefined ? undefined : (path) => readCommitted(root, baseline, path),
+    baseline === undefined
+      ? undefined
+      : (path) =>
+          readCommitted(
+            baseline.repoRoot,
+            baseline.commit,
+            relative(baseline.repoRoot, join(root, path)).split(sep).join("/"),
+          ),
   );
   let browser: Browser | undefined;
 
@@ -512,7 +521,7 @@ export async function runFix(options: RunFixOptions): Promise<Result<FixRun>> {
     const files: Array<{ path: string; content: string }> = [];
     for (const path of await listAllowedFiles(policy)) {
       if (/\.(?:css|scss|sass|less|pcss)$/.test(path))
-        files.push({ path, content: await readFile(join(root, path), "utf8") });
+        files.push({ path, content: await readInside(join(root, path), root) });
     }
     const run: Run = {
       config,
@@ -610,7 +619,11 @@ export async function runFix(options: RunFixOptions): Promise<Result<FixRun>> {
         fixIds: accepted.map((outcome) => outcome.group.id),
         build: async (ids) => {
           await workspace.keepOnly(ids);
-          return runCommand(build, root, config.app.commandTimeoutSeconds);
+          const result = await runCommand(build, root, config.app.commandTimeoutSeconds);
+          // No dev server runs now, so nothing sandboxed should either: a process the build left behind
+          // could otherwise change files before the next build round.
+          await stopSandboxProcesses();
+          return result;
         },
       });
       // The last build tried may have been a set that failed. Only what passed is kept, and delivered.

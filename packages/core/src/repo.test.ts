@@ -51,13 +51,14 @@ describe("readCommitted", () => {
   it("reads a file as the commit has it, not as it is on disk", async () => {
     const { head } = await readCheckout(dir);
     await writeFile(join(dir, "a.vue"), "<template>changed</template>\n");
-    await mkdir(join(dir, "sub"));
     expect(await readCommitted(dir, head, "a.vue")).toBe("<template />\n");
-    expect(await readCommitted(join(dir, "sub"), head, "../a.vue")).toBe("<template />\n");
     expect(await readCommitted(dir, head, "missing.vue")).toBeUndefined();
   });
 
-  it("refuses anything but a commit id", async () => {
+  it("refuses anything but a commit id and a path inside the checkout", async () => {
+    const { head } = await readCheckout(dir);
     await expect(readCommitted(dir, "--output=/tmp/x", "a.vue")).rejects.toThrow(/Not a commit id/);
+    await expect(readCommitted(dir, head, "../a.vue")).rejects.toThrow(/inside the checkout/);
+    await expect(readCommitted(dir, head, "/etc/passwd")).rejects.toThrow(/inside the checkout/);
   });
 });

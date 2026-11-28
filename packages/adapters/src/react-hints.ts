@@ -1,5 +1,6 @@
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
+import { readInside } from "@ariamend/core";
 import type { Page } from "playwright";
 import type { SourceHint } from "./types.js";
 
@@ -83,7 +84,7 @@ export async function indexComponents(repoRoot: string): Promise<Map<string, str
       else if (entry.isFile() && SOURCE_FILE.test(entry.name) && !/\.(?:test|spec|d)\./.test(entry.name)) {
         seen++;
         if ((await stat(path)).size > MAX_FILE_BYTES) continue;
-        const source = await readFile(path, "utf8");
+        const source = await readInside(path, repoRoot).catch(() => "");
         const file = relative(repoRoot, path).split(sep).join("/");
         for (const pattern of DECLARATIONS) {
           for (const match of source.matchAll(pattern)) {

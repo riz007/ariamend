@@ -18,7 +18,10 @@
       "!fixtures/*/app",
       "!fixtures/*/components",
       "!fixtures/*/data",
-      "!fixtures/*/public"
+      "!fixtures/*/public",
+      "!apps/docs/**/*.md",
+      "!apps/docs/.vitepress/cache",
+      "!apps/docs/.vitepress/dist"
     ]
   },
   "formatter": {

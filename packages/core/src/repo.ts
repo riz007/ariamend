@@ -37,11 +37,20 @@ export async function readCheckout(repoRoot: string): Promise<Checkout> {
   return { head, changed };
 }
 
-/** A file as `commit` has it, by a path relative to `dir`. Undefined when the commit has no such file. */
-export async function readCommitted(dir: string, commit: string, path: string): Promise<string | undefined> {
+/**
+ * A file as `commit` has it, by a path relative to the top of the checkout. Undefined when the commit has
+ * no such file. The repository is named explicitly: git must never discover one from a folder that project
+ * commands can write to, where a planted .git could answer with content of their choosing.
+ */
+export async function readCommitted(repoRoot: string, commit: string, path: string): Promise<string | undefined> {
   if (!/^[0-9a-f]{40,64}$/.test(commit)) throw new Error(`Not a commit id: ${commit}`);
+  if (path.startsWith("/") || path.split("/").includes(".."))
+    throw new Error(`Not a path inside the checkout: ${path}`);
   try {
-    const shown = await run("git", ["show", `${commit}:./${path}`], { cwd: dir, maxBuffer: 50 * 1024 * 1024 });
+    const shown = await run("git", ["--git-dir", join(repoRoot, ".git"), "show", `${commit}:${path}`], {
+      cwd: repoRoot,
+      maxBuffer: 50 * 1024 * 1024,
+    });
     return shown.stdout;
   } catch {
     return undefined;

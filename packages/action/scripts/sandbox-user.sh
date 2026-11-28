@@ -14,19 +14,38 @@ set -euo pipefail
 mode="${1:-auto}"
 workspace="${2:?workspace path required}"
 user="ariamend-sandbox"
+home="/home/${user}"
 
-# After the run: stop anything the sandbox left running, and make sure the .git that later steps
-# (checkout's post step, any git command) will use is still the one checkout made.
+# sudo only makes us root; setpriv switches to the user. Runners ship different sudo implementations
+# (Ubuntu 26.04 uses sudo-rs) that treat -u and the environment differently. Must match asSandbox() in
+# packages/core/src/command.ts.
+as_sandbox() {
+  sudo -n -- /usr/bin/setpriv --reuid="$user" --regid="$user" --init-groups --no-new-privs -- \
+    /usr/bin/env -i PATH=/usr/bin:/bin HOME="$home" "$@"
+}
+
+# After the run: stop anything the sandbox left running, remove what it wrote, and make sure the .git
+# that later steps (checkout's post step, any git command) will use is still the one checkout made.
 if [ "$mode" = "cleanup" ]; then
   id -u "$user" >/dev/null 2>&1 || exit 0
-  sudo -n -u "$user" -- /bin/sh -c 'kill -9 -1' 2>/dev/null || true
+  as_sandbox /bin/sh -c 'kill -9 -1' 2>/dev/null || true
+  status=0
   expected="${3:-}"
   if [ -n "$expected" ] && [ "$(stat -c %i "$workspace/.git" 2>/dev/null)" != "$expected" ]; then
     echo "::error::$workspace/.git was replaced during the run. Removing it so no later step runs git in it."
     rm -rf "${workspace:?}/.git"
     exit 1
   fi
-  exit 0
+  # Later steps run as the runner and may run code from the workspace (a package manager reads .npmrc,
+  # .pnpmfile.cjs, package.json). Anything the sandbox created is removed, and tracked files go back to
+  # the commit. Ariamend's evidence pack is in the runner's temp folder, so nothing of ours is lost.
+  sudo -n find "$workspace" -path "$workspace/.git" -prune -o -user "$user" -print0 |
+    sudo -n xargs -0 -r rm -rf --
+  git -C "$workspace" checkout -q -- . || status=1
+  if [ -n "$(git -C "$workspace" status --porcelain --untracked-files=normal)" ]; then
+    echo "::warning::The workspace still differs from the commit after Ariamend's run. Do not run workspace code in later steps."
+  fi
+  exit "$status"
 fi
 
 case "$mode" in
@@ -51,8 +70,23 @@ unavailable() {
   exit 0
 }
 
+# Printed when a boundary check fails, so the cause is in the log.
+diagnose() {
+  echo "::group::Sandbox diagnostics"
+  sudo --version 2>&1 | head -1 || true
+  id "$user" 2>&1 || true
+  as_sandbox /usr/bin/id 2>&1 || true
+  namei -l "$workspace" 2>&1 || true
+  getfacl -p "$workspace" 2>&1 | head -20 || true
+  as_sandbox /usr/bin/touch "$workspace/.ariamend-probe" 2>&1 && rm -f "$workspace/.ariamend-probe"
+  echo "::endgroup::"
+}
+
 [ "$(uname -s)" = "Linux" ] || unavailable "a separate user is only set up on Linux runners."
 sudo -n true 2>/dev/null || unavailable "the runner has no passwordless sudo."
+[ -x /usr/bin/setpriv ] || unavailable "/usr/bin/setpriv (util-linux) is missing."
+# Without it, the sandbox could hardlink files it cannot write (node_modules, .git) into folders it can.
+[ "$(cat /proc/sys/fs/protected_hardlinks 2>/dev/null)" = "1" ] || unavailable "fs.protected_hardlinks is off."
 if ! command -v setfacl >/dev/null 2>&1; then
   sudo -n apt-get install -y -qq acl >/dev/null 2>&1 || unavailable "setfacl is missing and could not be installed."
 fi
@@ -61,8 +95,9 @@ workspace="$(cd "$workspace" && pwd -P)"
 runner="$(id -un)"
 
 if ! id -u "$user" >/dev/null 2>&1; then
-  sudo -n useradd --system --create-home --shell /usr/sbin/nologin "$user"
+  sudo -n useradd --system --create-home --home-dir "$home" --shell /usr/sbin/nologin "$user"
 fi
+[ "$(getent passwd "$user" | cut -d: -f6)" = "$home" ] || unavailable "user ${user} exists with another home folder."
 
 # Reach the workspace without being able to list what is around it: search (x) only, on each parent
 # that does not already allow it.
@@ -104,13 +139,23 @@ if [ -n "${RUNNER_TEMP:-}" ] && [ -d "$RUNNER_TEMP" ]; then
   chmod 700 "$RUNNER_TEMP"
 fi
 
-# Check the boundary instead of assuming it.
-if sudo -n -u "$user" -- test -r "$workspace/.git/config" 2>/dev/null; then
+# Check the boundary instead of assuming it. Each check must run as the sandbox user and give the
+# expected answer; if the switch itself fails, every check fails closed.
+as_sandbox /usr/bin/true || {
+  diagnose
+  unavailable "commands cannot be run as ${user}."
+}
+if as_sandbox /usr/bin/test -r "$workspace/.git/config" 2>/dev/null; then
+  diagnose
   echo "::error::The sandbox user can still read .git. Not running project commands as it."
   exit 1
 fi
-sudo -n -u "$user" -- test -w "$workspace" || unavailable "the sandbox user cannot write the workspace."
-if [ -d "$workspace/node_modules" ] && sudo -n -u "$user" -- test -w "$workspace/node_modules" 2>/dev/null; then
+as_sandbox /usr/bin/test -w "$workspace" || {
+  diagnose
+  unavailable "the sandbox user cannot write the workspace."
+}
+if [ -d "$workspace/node_modules" ] && as_sandbox /usr/bin/test -w "$workspace/node_modules" 2>/dev/null; then
+  diagnose
   echo "::error::The sandbox user can still write node_modules. Not running project commands as it."
   exit 1
 fi

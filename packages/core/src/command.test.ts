@@ -99,13 +99,28 @@ describe("invocation", () => {
     expect(invocation("pnpm build", undefined, {})).toEqual({ file: "pnpm build", args: [], shell: true });
   });
 
-  it("runs it as the sandbox user, in its own process group, with our PATH and no shell of ours", () => {
-    const how = invocation("pnpm build; echo $HOME", "ariamend-sandbox", { PATH: "/opt/node/bin:/usr/bin" });
+  it("runs it as the sandbox user through setpriv, with exactly the scrubbed environment", () => {
+    const how = invocation("pnpm build; echo $HOME", "ariamend-sandbox", {
+      PATH: "/opt/node/bin:/usr/bin",
+      HOME: "/home/runner",
+      CI: "true",
+    });
     expect(how.file).toBe("/usr/bin/sudo");
     expect(how.shell).toBe(false);
-    expect(how.args.slice(0, 6)).toEqual(["-n", "-E", "-H", "-u", "ariamend-sandbox", "--"]);
+    expect(how.args.slice(0, 8)).toEqual([
+      "-n",
+      "--",
+      "/usr/bin/setpriv",
+      "--reuid=ariamend-sandbox",
+      "--regid=ariamend-sandbox",
+      "--init-groups",
+      "--no-new-privs",
+      "--",
+    ]);
     expect(how.args).toContain("PATH=/opt/node/bin:/usr/bin");
-    expect(how.args).toContain("setsid");
+    expect(how.args).toContain("HOME=/home/ariamend-sandbox");
+    expect(how.args).not.toContain("HOME=/home/runner");
+    expect(how.args).toContain("/usr/bin/setsid");
     // The command is one argument to the sandboxed shell, never part of a command line we build.
     expect(how.args.at(-1)).toBe("pnpm build; echo $HOME");
   });

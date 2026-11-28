@@ -35,3 +35,5 @@ next-env.d.ts
 
 # copied from packages/fix at build time
 packages/cli/prompts/
+apps/docs/.vitepress/cache/
+apps/docs/.vitepress/dist/

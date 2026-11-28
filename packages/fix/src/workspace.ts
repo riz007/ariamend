@@ -1,5 +1,6 @@
 import { constants } from "node:fs";
-import { open, readFile } from "node:fs/promises";
+import { open } from "node:fs/promises";
+import { readInside } from "@ariamend/core";
 import { type PathPolicy, resolveAllowedFile } from "./paths.js";
 import type { StagedEdit } from "./types.js";
 
@@ -54,7 +55,7 @@ export class Workspace {
     const failures: string[] = [];
     for (const [path, original] of this.originals) {
       try {
-        const current = await readFile(original.absolute, "utf8").catch(() => undefined);
+        const current = await readInside(original.absolute, this.policy.root).catch(() => undefined);
         if (current !== original.content) await this.overwrite(path, original.absolute, original.content);
       } catch (error) {
         failures.push(`${path}: ${error instanceof Error ? error.message : String(error)}`);
@@ -97,7 +98,8 @@ export class Workspace {
 
     for (const [path, original] of this.originals) {
       const wanted = contents.get(path) ?? original.content;
-      if ((await readFile(original.absolute, "utf8")) !== wanted) await this.overwrite(path, original.absolute, wanted);
+      if ((await readInside(original.absolute, this.policy.root)) !== wanted)
+        await this.overwrite(path, original.absolute, wanted);
     }
     this.fixes = fixes;
     return true;
@@ -123,7 +125,7 @@ export class Workspace {
     if (known !== undefined) return known.content;
     const file = await resolveAllowedFile(this.policy, path);
     if (!file.ok) return undefined;
-    const content = await readFile(file.absolute, "utf8");
+    const content = await readInside(file.absolute, this.policy.root);
     if (this.committed !== undefined && (await this.committed(path)) !== content) {
       throw new Error(`${path} differs from the checked-out commit. Something changed it during the run.`);
     }

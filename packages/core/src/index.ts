@@ -9,6 +9,7 @@ export * from "./journey.js";
 export * from "./load.js";
 export * from "./markdown.js";
 export * from "./normalize.js";
+export * from "./read-inside.js";
 export * from "./repo.js";
 export * from "./result.js";
 export * from "./run-scan.js";

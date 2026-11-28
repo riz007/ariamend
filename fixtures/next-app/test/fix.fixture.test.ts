@@ -52,8 +52,9 @@ describe("next fixture fix run (scripted model)", () => {
     if (!result.ok) throw new Error(result.error.message);
 
     const [outcome] = result.value.report.outcomes;
-    expect(outcome?.status).toBe("accepted");
     const gates = outcome?.attempts.at(-1)?.gates ?? [];
+    // On failure, say which gate stopped it and why: CI runners differ from a laptop.
+    expect(outcome?.status, JSON.stringify(gates, null, 2)).toBe("accepted");
     expect(gates.map((gate) => `${gate.gate}:${gate.passed}`)).toEqual([
       "scope:true",
       "safety:true",
