@@ -635,7 +635,9 @@ export async function runFix(options: RunFixOptions): Promise<Result<FixRun>> {
           const result: GateResult = {
             gate: "build",
             passed: false,
-            detail: "The build failed with this fix applied.",
+            detail: ["The build failed with this fix applied.", built.failures.get(outcome.group.id)]
+              .filter(Boolean)
+              .join("\n"),
           };
           outcome.attempts.at(-1)?.gates.push(result);
           outcomes[index] = {

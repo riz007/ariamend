@@ -121,6 +121,10 @@ describe("buildGate", () => {
     expect(outcome.kept).toEqual(["a"]);
     expect(outcome.dropped).toEqual(["c", "b"]);
     expect(outcome.result).toMatchObject({ passed: true, flagged: true });
+    // Each dropped fix keeps the build output from the attempt that still included it.
+    expect(outcome.failures.get("c")).toContain("Build failed");
+    expect(outcome.failures.get("b")).toContain("Build failed");
+    expect(outcome.failures.has("a")).toBe(false);
   });
 
   it("fails with nothing kept when no subset builds", async () => {

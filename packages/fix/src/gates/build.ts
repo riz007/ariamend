@@ -13,6 +13,8 @@ export interface BuildGateOutcome {
   result: GateResult;
   kept: string[];
   dropped: string[];
+  /** For each dropped fix, what the build said on the attempt that still included it. */
+  failures: Map<string, string>;
 }
 
 /**
@@ -22,6 +24,7 @@ export interface BuildGateOutcome {
 export async function buildGate(input: BuildGateInput): Promise<BuildGateOutcome> {
   const kept = [...input.fixIds];
   const dropped: string[] = [];
+  const failures = new Map<string, string>();
   let lastFailure = "";
 
   while (kept.length > 0) {
@@ -31,13 +34,15 @@ export async function buildGate(input: BuildGateInput): Promise<BuildGateOutcome
         dropped.length === 0
           ? "build passed"
           : `build passed after dropping ${dropped.length} fix(es): ${dropped.join(", ")}`;
-      return { result: { gate: "build", passed: true, detail, flagged: dropped.length > 0 }, kept, dropped };
+      return { result: { gate: "build", passed: true, detail, flagged: dropped.length > 0 }, kept, dropped, failures };
     }
     lastFailure = describeFailure(result);
-    dropped.push(kept.pop() as string);
+    const newest = kept.pop() as string;
+    dropped.push(newest);
+    failures.set(newest, lastFailure);
   }
 
   if (input.fixIds.length === 0)
-    return { result: { gate: "build", passed: true, detail: "nothing to build" }, kept, dropped };
-  return { result: { gate: "build", passed: false, detail: lastFailure }, kept, dropped };
+    return { result: { gate: "build", passed: true, detail: "nothing to build" }, kept, dropped, failures };
+  return { result: { gate: "build", passed: false, detail: lastFailure }, kept, dropped, failures };
 }

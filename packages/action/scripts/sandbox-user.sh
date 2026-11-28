@@ -70,6 +70,16 @@ unavailable() {
   exit 0
 }
 
+# Each boundary check performs the real operation as the sandbox user, so the kernel answers. `test -r`
+# and `test -w` are not used: Ubuntu 26.04's Rust coreutils answers them from the mode bits alone and
+# ignores ACLs, which made a writable workspace look read-only.
+can_write() {
+  as_sandbox /bin/sh -c 'probe="$1/.ariamend-probe-$$" && : >"$probe" && rm -f "$probe"' sh "$1" 2>/dev/null
+}
+can_read() {
+  as_sandbox /bin/cat "$1" >/dev/null 2>&1
+}
+
 # Printed when a boundary check fails, so the cause is in the log.
 diagnose() {
   echo "::group::Sandbox diagnostics"
@@ -78,7 +88,7 @@ diagnose() {
   as_sandbox /usr/bin/id 2>&1 || true
   namei -l "$workspace" 2>&1 || true
   getfacl -p "$workspace" 2>&1 | head -20 || true
-  as_sandbox /usr/bin/touch "$workspace/.ariamend-probe" 2>&1 && rm -f "$workspace/.ariamend-probe"
+  if can_write "$workspace"; then echo "write probe in the workspace: allowed"; else echo "write probe in the workspace: denied"; fi
   echo "::endgroup::"
 }
 
@@ -145,16 +155,16 @@ as_sandbox /usr/bin/true || {
   diagnose
   unavailable "commands cannot be run as ${user}."
 }
-if as_sandbox /usr/bin/test -r "$workspace/.git/config" 2>/dev/null; then
+if [ -e "$workspace/.git/config" ] && can_read "$workspace/.git/config"; then
   diagnose
   echo "::error::The sandbox user can still read .git. Not running project commands as it."
   exit 1
 fi
-as_sandbox /usr/bin/test -w "$workspace" || {
+can_write "$workspace" || {
   diagnose
   unavailable "the sandbox user cannot write the workspace."
 }
-if [ -d "$workspace/node_modules" ] && as_sandbox /usr/bin/test -w "$workspace/node_modules" 2>/dev/null; then
+if [ -d "$workspace/node_modules" ] && can_write "$workspace/node_modules"; then
   diagnose
   echo "::error::The sandbox user can still write node_modules. Not running project commands as it."
   exit 1
