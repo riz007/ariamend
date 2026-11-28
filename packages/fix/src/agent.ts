@@ -10,7 +10,7 @@ export type AgentStop =
   | { reason: "finish"; end: Extract<ToolEnd, { kind: "finish" }> }
   | { reason: "give_up"; message: string }
   | {
-      reason: "refusal" | "max_turns" | "max_tokens" | "budget" | "error";
+      reason: "refusal" | "unavailable" | "max_turns" | "max_tokens" | "budget" | "error";
       message: string;
     };
 
@@ -24,6 +24,17 @@ export interface AgentOptions {
 }
 
 const DEFAULT_MAX_TURNS = 20;
+
+/**
+ * Overloaded, rate limited, a server error or no connection, after the SDK's own retries. The fix model
+ * being unavailable is worth one try on the fallback model; a bad request is not.
+ */
+export function unavailable(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const { status, name } = error as { status?: unknown; name?: unknown };
+  if (typeof status === "number") return status === 429 || status >= 500;
+  return typeof name === "string" && /^APIConnection(?:Timeout)?Error$/.test(name);
+}
 // More than this in one turn is not how a small fix is found, and every result is paid for again on later turns.
 const MAX_CALLS_PER_TURN = 8;
 
@@ -98,10 +109,8 @@ export class Agent {
         response = await this.request();
       } catch (error) {
         // A failed call ends this group, not the run: fixes already accepted and their cost must survive.
-        return {
-          reason: "error",
-          message: `The model call failed: ${error instanceof Error ? error.message : String(error)}`,
-        };
+        const message = `The model call failed: ${error instanceof Error ? error.message : String(error)}`;
+        return { reason: unavailable(error) ? "unavailable" : "error", message };
       }
       this.costUsd += costUsd(this.options.model, response.usage);
 

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { findRepoRoot, readCheckout } from "./repo.js";
+import { findRepoRoot, readCheckout, readCommitted } from "./repo.js";
 
 const run = promisify(execFile);
 let dir: string;
@@ -44,5 +44,20 @@ describe("readCheckout", () => {
   it("finds the repository root from a folder inside it", async () => {
     await mkdir(join(dir, "shop", "app"), { recursive: true });
     expect(await findRepoRoot(join(dir, "shop", "app"))).toBe(dir);
+  });
+});
+
+describe("readCommitted", () => {
+  it("reads a file as the commit has it, not as it is on disk", async () => {
+    const { head } = await readCheckout(dir);
+    await writeFile(join(dir, "a.vue"), "<template>changed</template>\n");
+    await mkdir(join(dir, "sub"));
+    expect(await readCommitted(dir, head, "a.vue")).toBe("<template />\n");
+    expect(await readCommitted(join(dir, "sub"), head, "../a.vue")).toBe("<template />\n");
+    expect(await readCommitted(dir, head, "missing.vue")).toBeUndefined();
+  });
+
+  it("refuses anything but a commit id", async () => {
+    await expect(readCommitted(dir, "--output=/tmp/x", "a.vue")).rejects.toThrow(/Not a commit id/);
   });
 });

@@ -8,11 +8,11 @@ Instructions for any coding agent working in this repo (Claude Code, Codex, Curs
 
 ## Project
 
-Ariamend burns down accessibility debt in storefront source code. On a schedule it scans pages in a dev build, uses Claude Fable 5.2 to fix the findings it can, proves each fix with deterministic gates, and opens one PR with an evidence pack. Nuxt and Vue come first, then Next.js.
+Ariamend burns down accessibility debt in storefront source code. On a schedule it scans pages in a dev build, uses Claude Fable 5.2 to fix the findings it can, proves each fix with deterministic gates, and opens one PR with an evidence pack. Nuxt and Vue, Next.js, and React on Vite are supported.
 
 We do not sell detection. Free tools already do that. We scan only so the fix engine has findings and so the rescan gate can work.
 
-**Current milestone: M3 is built and waiting for the maintainer's review** (evidence pack, pull request delivery, the Action, the fixture workflow, and the one public `ariamend` package). Only the maintainer publishes or tags anything. The M0 kill test runs in parallel by maintainer decision, and its work lives in `docs/internal/research/m0/`.
+**Current milestone: M4a (Next.js and React) is built and waiting for the maintainer's review.** `ariamend@0.1.0` (Nuxt) is published; Next.js and React support, the JSX safety gate and the review hardening are unreleased. Only the maintainer publishes or tags anything. The M0 kill test runs in parallel by maintainer decision, and its work lives in `docs/internal/research/m0/`.
 
 The whole repo is MIT licensed.
 

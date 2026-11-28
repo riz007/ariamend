@@ -1,10 +1,17 @@
 import type { Finding, ScanFailure, ScannedCheckpoint } from "@ariamend/core";
+import type { ElementStates } from "../element-state.js";
 import type { GateResult } from "../types.js";
 
 export interface RescanInput {
   findings: readonly Finding[];
   scanned: readonly ScannedCheckpoint[];
   failures: readonly ScanFailure[];
+  /** Violations of rules outside the configured tags. A fix must not add any. */
+  otherFindings?: readonly Finding[];
+  /** Results that need a person to check. A finding must not move here instead of clearing. */
+  incomplete?: readonly Finding[];
+  /** States of finding elements, keyed by finding fingerprint. */
+  elements?: ElementStates;
 }
 
 // A fix that adds or removes a sibling shifts :nth-child positions, so fingerprints of untouched
@@ -39,8 +46,38 @@ export function rescanGate(group: readonly Finding[], before: RescanInput, after
     return fail(`The scan after the change did not reach ${missed[0]?.target} (${missed[0]?.checkpoint})`);
   }
 
-  const was = count(before.findings);
-  const now = count(after.findings);
+  // A finding that disappears because its element was hidden, or was put out of reach of assistive
+  // technology, has not been fixed, however the scan reads it. An element the selector no longer finds is
+  // not judged: a new <label> before an input shifts :nth-child, and the safety gate already rejects removals.
+  for (const finding of group) {
+    const was = before.elements?.get(finding.fingerprint);
+    const now = after.elements?.get(finding.fingerprint);
+    if (!was || !now || was.unknown || !was.found || now.unknown || !now.found) continue;
+    const where = `${finding.selector} on ${finding.target}`;
+    if (was.visible && !now.visible)
+      return fail(`The element is no longer visible (${where}). Fix it instead of hiding it`);
+    if (was.exposed && !now.exposed) {
+      return fail(
+        `The element is now inside aria-hidden or inert (${where}). Fix it instead of hiding it from assistive technology`,
+      );
+    }
+  }
+
+  // A finding whose rule now reports "needs review" on the same element has moved out of sight, not cleared.
+  const undecided = count(after.incomplete ?? []);
+  const undecidedBefore = count(before.incomplete ?? []);
+  const moved = group.find(
+    (finding) => (undecided.get(shape(finding)) ?? 0) > (undecidedBefore.get(shape(finding)) ?? 0),
+  );
+  if (moved) {
+    return fail(
+      `The change turned ${moved.ruleId} on ${moved.selector} into a result that needs a person to check, rather than clearing it`,
+    );
+  }
+
+  // Rules outside the configured tags count too, so a fix cannot trade a reported finding for an unreported one.
+  const was = count([...before.findings, ...(before.otherFindings ?? [])]);
+  const now = count([...after.findings, ...(after.otherFindings ?? [])]);
 
   const regressions = [...now]
     .map(([key, has]) => ({ key, extra: has - (was.get(key) ?? 0) }))

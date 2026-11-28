@@ -28,6 +28,8 @@ const report: ScanReport = {
     { ...finding, ruleId: "color-contrast", selector: ".badge", summary: "Elements must meet contrast" },
     { ...finding, ruleId: "some-new-rule", selector: "\u001b[2Jdiv", summary: "Unknown\u0007 rule" },
   ],
+  otherFindings: [],
+  incomplete: [],
   failures: [{ target: "/cart", message: "/cart returned HTTP 500" }],
 };
 

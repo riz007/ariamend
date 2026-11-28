@@ -41,3 +41,25 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter ariamend exec playwright install --with-deps chromium
       - run: pnpm test:fixtures
+
+  # Runs the Action's sandbox setup on a real runner and checks the boundary. No model and no key.
+  sandbox:
+    runs-on: ubuntu-latest
+    needs: check
+    steps:
+      # The default checkout keeps a token in .git/config, which is what the sandbox must not reach.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @ariamend/core build
+      # World-readable on purpose: only the locked temp folder may keep it from the sandbox.
+      - run: echo "not for the sandbox" > "$RUNNER_TEMP/private" && chmod 644 "$RUNNER_TEMP/private"
+      - id: sandbox
+        run: packages/action/scripts/sandbox-user.sh true "$GITHUB_WORKSPACE"
+      - run: node packages/action/scripts/sandbox-check.mjs "$GITHUB_WORKSPACE" "$RUNNER_TEMP/private" "pnpm --filter @ariamend/fixture-next exec next build" "pnpm --filter @ariamend/fixture-nuxt exec nuxt build"
+        env:
+          ARIAMEND_SANDBOX_USER: ${{ steps.sandbox.outputs.user }}

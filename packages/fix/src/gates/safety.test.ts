@@ -33,7 +33,7 @@ const gift = ref(false);
 </style>
 `;
 const FILE = "app/components/Cart.vue";
-const gate = (after: string, path = FILE, before = BEFORE) => safetyGate([{ path, before, after }], parse);
+const gate = (after: string, path = FILE, before = BEFORE) => safetyGate([{ path, before, after }], { vue: parse });
 const edit = (from: string, to: string) => {
   if (!BEFORE.includes(from)) throw new Error(`test setup: "${from}" is not in the fixture`);
   return gate(BEFORE.replace(from, to));
@@ -58,7 +58,7 @@ describe("safetyGate: fixes that pass", () => {
 
   it("passes state bound to an existing value, with no review flag", () => {
     const result = edit('role="checkbox" tabindex="0"', 'role="checkbox" :aria-checked="gift" tabindex="0"');
-    expect(result).toEqual({ gate: "safety", passed: true, detail: "template-only change with no new code paths" });
+    expect(result).toEqual({ gate: "safety", passed: true, detail: "markup-only change with no new code paths" });
   });
 
   it("passes a translated name and a choice between two strings", () => {
@@ -542,8 +542,65 @@ describe("safetyGate on the fixture storefront", () => {
     if (path.endsWith("SizePicker.vue"))
       after = after.replace('<select v-model="size"', '<select v-model="size" aria-labelledby="size-picker-label"');
 
-    const result = safetyGate([{ path, before, after }], parse);
+    const result = safetyGate([{ path, before, after }], { vue: parse });
     expect(result.detail).not.toContain("removes, moves or rewrites");
     expect(result.passed).toBe(true);
+  });
+});
+
+describe("safetyGate: review leftovers", () => {
+  it("allows value on a button-like input, and never changing an existing value", () => {
+    const before = BEFORE.replace(
+      "<ul",
+      '<input type="submit" class="go" /><input type="text" class="q" value="shoes" /><ul',
+    );
+    expect(gate(before.replace('class="go"', 'class="go" value="Search"'), FILE, before)).toMatchObject({
+      passed: true,
+      flagged: true,
+    });
+    expect(
+      gate(before.replace('class="q"', 'class="q" title="x"').replace('value="shoes"', 'value="boots"'), FILE, before)
+        .passed,
+    ).toBe(false);
+    const field = BEFORE.replace("<ul", '<input type="text" class="q" /><ul');
+    expect(gate(field.replace('class="q"', 'class="q" value="shoes"'), FILE, field).passed).toBe(false);
+  });
+
+  it.each(["Button", "icon", "Click here", "X", "button."])("rejects the generic name %j", (name) => {
+    expect(edit(BUTTON, BUTTON.replace("@click", `aria-label="${name}" @click`)).passed).toBe(false);
+  });
+
+  it("rejects a label that leaves out the visible text, and allows one that keeps it", () => {
+    const before = BEFORE.replace("<ul", '<button type="submit" class="pay">Pay</button><ul');
+    expect(gate(before.replace('class="pay"', 'class="pay" aria-label="Submit order"'), FILE, before)).toMatchObject({
+      passed: false,
+      detail: expect.stringContaining('leaves out the visible text "pay"'),
+    });
+    expect(
+      gate(before.replace('class="pay"', 'class="pay" aria-label="Pay for your order"'), FILE, before).passed,
+    ).toBe(true);
+  });
+
+  it("reads visible text inside child elements, skipping sr-only text and the icon", () => {
+    const before = BEFORE.replace(
+      "<ul",
+      '<button type="button" class="add"><span>Add to cart</span><span class="sr-only">now</span><svg /></button><ul',
+    );
+    const named = (label: string) =>
+      gate(before.replace('class="add"', `class="add" aria-label="${label}"`), FILE, before);
+    expect(named("Close").passed).toBe(false);
+    expect(named("Add to cart: Trail mug").passed).toBe(true);
+  });
+
+  it("flags a name when the visible text comes from an interpolation", () => {
+    const before = BEFORE.replace("<ul", '<button type="button" class="add">{{ product.name }}</button><ul');
+    expect(gate(before.replace('class="add"', 'class="add" aria-label="Add to cart"'), FILE, before)).toMatchObject({
+      passed: true,
+      detail: expect.stringContaining("comes from code"),
+    });
+  });
+
+  it("rejects a positive tabindex", () => {
+    expect(edit('tabindex="0"', 'tabindex="3"').passed).toBe(false);
   });
 });

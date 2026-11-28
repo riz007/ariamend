@@ -36,16 +36,27 @@ export function fromAxeViolations(violations: AxeViolations): RawFinding[] {
   );
 }
 
+/** Whether an axe rule falls within the configured tags: the same test axe's own tag filter applies. */
+export function withinTags(ruleTags: readonly string[], tags: readonly string[]): boolean {
+  return ruleTags.some((tag) => tags.includes(tag));
+}
+
 export const axeEngine: ScanEngine = {
   id: "axe",
   async scan(page, options) {
-    let builder = new AxeBuilder({ page }).withTags(options.tags);
+    // Every rule runs, once. Findings are the violations within the configured tags, exactly as a tag
+    // filter would give; the rest are kept so a fix that trips a best-practice rule is still noticed.
+    let builder = new AxeBuilder({ page });
     for (const selector of options.include) builder = builder.include(selector);
     for (const selector of options.exclude) builder = builder.exclude(selector);
     const results = await builder.analyze();
+    const inside = results.violations.filter((violation) => withinTags(violation.tags, options.tags));
+    const outside = results.violations.filter((violation) => !withinTags(violation.tags, options.tags));
     return {
       engineVersion: results.testEngine.version,
-      findings: fromAxeViolations(results.violations),
+      findings: fromAxeViolations(inside),
+      otherFindings: fromAxeViolations(outside),
+      incomplete: fromAxeViolations(results.incomplete),
     };
   },
 };

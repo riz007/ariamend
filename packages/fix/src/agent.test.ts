@@ -175,4 +175,21 @@ describe("Agent", () => {
     expect(answer).toHaveLength(2);
     expect(answer[1]).toMatchObject({ type: "tool_result", is_error: true, content: "The safety gate failed." });
   });
+
+  it("reports an overloaded or unreachable API as unavailable, and a bad request as an error", async () => {
+    const failing =
+      (error: unknown): ModelClient =>
+      async () => {
+        throw error;
+      };
+    const overloaded = Object.assign(new Error("Overloaded"), { status: 529 });
+    const limited = Object.assign(new Error("Rate limited"), { status: 429 });
+    const offline = Object.assign(new Error("Connection error"), { name: "APIConnectionError" });
+    const bad = Object.assign(new Error("Bad request"), { status: 400 });
+
+    for (const error of [overloaded, limited, offline]) {
+      expect((await agent(failing(error)).start(context, "task")).reason).toBe("unavailable");
+    }
+    expect((await agent(failing(bad)).start(context, "task")).reason).toBe("error");
+  });
 });

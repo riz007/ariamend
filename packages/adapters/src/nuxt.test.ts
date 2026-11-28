@@ -31,6 +31,9 @@ describe("nuxtAdapter.detect", () => {
 
     await writeFile(join(dir, "package.json"), JSON.stringify({ dependencies: { next: "16.0.0" } }));
     expect(await nuxtAdapter.detect(dir)).toBeNull();
+    expect((await detectAdapter(dir))?.id).toBe("next");
+
+    await writeFile(join(dir, "package.json"), JSON.stringify({ dependencies: { "@angular/core": "20.0.0" } }));
     expect(await detectAdapter(dir)).toBeUndefined();
 
     await writeFile(join(dir, "package.json"), "{ not json");
@@ -40,7 +43,8 @@ describe("nuxtAdapter.detect", () => {
   it("keeps prompt notes under 25 lines", () => {
     expect(nuxtAdapter.promptNotes.split("\n").length).toBeLessThan(25);
     expect(adapterFor("nuxt")).toBe(nuxtAdapter);
-    expect(adapterFor("next")).toBeUndefined();
+    expect(adapterFor("next")?.id).toBe("next");
+    expect(adapterFor("angular")).toBeUndefined();
   });
 });
 

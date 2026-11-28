@@ -1,7 +1,9 @@
 import { HONESTY } from "@ariamend/core";
 import type { FileChange } from "../diff.js";
 import type { GateResult } from "../types.js";
+import { readJsx, type TypeScript, UNREAD_ENTITY } from "./jsx.js";
 import {
+  type CodeBlock,
   NodeType,
   type SfcParse,
   type VueAttribute,
@@ -18,9 +20,9 @@ import {
 // - The old template must still be there, node for node and in order, once the additions are taken out.
 // - Every addition must be on a short list of things an accessibility fix needs.
 
-const ALLOWLISTED = /^(?:aria-[a-z]+|alt|title|lang|role|id|for|type|tabindex|class|name|autocomplete|scope)$/;
+const ALLOWLISTED = /^(?:aria-[a-z]+|alt|title|lang|role|id|for|type|tabindex|class|name|autocomplete|scope|value)$/;
 // Script, CSS and labels hook into these. Once an element has one, a fix may not change or remove it.
-const FIXED_ONCE_SET = /^(?:type|name|for|id|role)$/;
+const FIXED_ONCE_SET = /^(?:type|name|for|id|role|value)$/;
 
 const ADDABLE_TAGS = new Set(
   "span label li ul ol dl dt dd p div strong em abbr legend fieldset caption h1 h2 h3 h4 h5 h6".split(" "),
@@ -37,6 +39,31 @@ const WATCHED_REMOVALS = /^(?:aria-label|aria-labelledby|aria-describedby|alt|au
 // Assistive technology ignores everything inside an element with one of these roles.
 const CHILDREN_PRESENTATIONAL =
   /^(?:button|checkbox|img|math|menuitemcheckbox|menuitemradio|meter|option|progressbar|radio|scrollbar|separator|slider|switch|tab)$/;
+// Names that say nothing about the control. A role word alone is announced twice: "button, button".
+const GENERIC_NAMES = new Set([
+  "button",
+  "link",
+  "icon",
+  "image",
+  "img",
+  "picture",
+  "photo",
+  "graphic",
+  "click",
+  "click here",
+  "here",
+  "more",
+  "read more",
+  "learn more",
+  "x",
+  "close icon",
+  "menu icon",
+  "arrow",
+]);
+// Text a voice control user cannot see. Skipped when working out the visible label of a control.
+const UNSEEN_CLASS = /(?:^|\s)(?:sr-only|visually-hidden|screen-reader-text)(?:\s|$)/;
+// An entity left in text or a value after parsing could render as something the gate never judged.
+const ENTITY = new RegExp(`${UNREAD_ENTITY}|&(?:#\\d+|#x[0-9a-f]+|[a-z][a-z0-9]*);`, "i");
 const HIDING_CLASS = /(?:^|:)(?:hidden|invisible|d-none|opacity-0|collapse)$/;
 const URL_LIKE = /[a-z][a-z0-9+.-]*:\/\/|(?:^|[\s"'(])\/\/[\w-]+\./i;
 const MAX_VALUE_LENGTH = 200;
@@ -48,7 +75,8 @@ const LITERAL = `(?:'[^'\\\\\`$]*'|"[^"\\\\\`$]*")`;
 const TRANSLATE = `\\$?t\\(\\s*${LITERAL}\\s*\\)`;
 // A template string whose placeholders only read values: `Save ${product.name} to wishlist`.
 const TEMPLATE = `\`(?:[^\`\\\\$]|\\$\\{\\s*${PLAIN_PATH}\\s*\\})*\``;
-const VALUE = `(?:${LITERAL}|${TRANSLATE}|${TEMPLATE})`;
+const NUMBER = "-?\\d+(?:\\.\\d+)?";
+const VALUE = `(?:${LITERAL}|${TRANSLATE}|${TEMPLATE}|${NUMBER})`;
 // A property path, a string, a translation call, or a choice between two strings. Nothing that can call other code.
 const SIMPLE_EXPRESSION = new RegExp(`^(?:${PATH}|${VALUE}|${PATH}\\s*\\?\\s*${VALUE}\\s*:\\s*${VALUE})$`);
 const CONSTANTS = new Set(["true", "false", "null", "undefined"]);
@@ -67,6 +95,13 @@ function literalsOf(expression: string): string[] {
   return [...expression.matchAll(/'([^']*)'|"([^"]*)"|`([^`$]*)`/g)].map(
     (match) => match[1] ?? match[2] ?? match[3] ?? "",
   );
+}
+
+/** All fixed text in an expression, with template placeholders blanked: `Save ${x} now` gives "Save   now". */
+function fixedText(expression: string): string {
+  return [...expression.matchAll(/'([^']*)'|"([^"]*)"|`([^`]*)`/g)]
+    .map((match) => (match[1] ?? match[2] ?? match[3] ?? "").replace(/\$\{[^}]*\}/g, " "))
+    .join(" ");
 }
 
 /** The first name of each property path, e.g. "product" in product.name. */
@@ -103,6 +138,7 @@ interface Attr {
 }
 
 const isElement = (node: VueNode): node is VueElement => node.type === NodeType.Element;
+const isBlock = (node: VueNode): node is CodeBlock => node.type === NodeType.Block;
 const textOf = (node: VueNode) => ("content" in node && typeof node.content === "string" ? node.content : "");
 const expressionOf = (node: VueNode) =>
   "content" in node && typeof node.content === "object" && node.content !== null ? node.content.content : "";
@@ -174,9 +210,14 @@ function checkNewAttribute(element: VueElement, attr: Attr, context: Context, ve
     verdict.problems.push(`adds ${shown(attr)}, which is too long or contains a URL`);
     return;
   }
+  if (ENTITY.test(value)) {
+    verdict.problems.push(`adds ${shown(attr)}, which contains an HTML entity. Write the character itself`);
+    return;
+  }
 
   // Fixed text is checked the same way whether it is written plainly or inside a binding.
-  const literals = bound ? literalsOf(value) : [value];
+  const number = bound && /^-?\d+(?:\.\d+)?$/.test(value.trim()) ? [value.trim()] : [];
+  const literals = bound ? [...literalsOf(value), ...number] : [value];
   const readsState = bound && rootsOf(value).some((root) => !CONSTANTS.has(root) && root !== "$t" && root !== "t");
   const has = (pattern: RegExp) => attributesOf(element).some((other) => pattern.test(other.name));
   const tag = element.tag;
@@ -214,6 +255,17 @@ function checkNewAttribute(element: VueElement, attr: Attr, context: Context, ve
     verdict.problems.push(`adds ${shown(attr)}. Only type="button" on a button that has no type can be added`);
   }
   if (name === "name") verdict.problems.push(`adds ${shown(attr)}, which changes what a form submits`);
+  // The native name of a button-like input is its value. Anywhere else, value is data the form submits.
+  if (name === "value") {
+    const type = attributesOf(element).find((other) => other.name === "type" && !other.bound)?.value ?? "";
+    if (tag !== "input" || !/^(?:submit|button|reset)$/i.test(type) || bound) {
+      verdict.problems.push(
+        `adds ${shown(attr)}. A value can only be added to an input of type submit, button or reset`,
+      );
+    } else {
+      verdict.review.push(`${HONESTY.draft} New button text (value): ${JSON.stringify(value.slice(0, 80))}.`);
+    }
+  }
   if (STATE_ATTRIBUTES.test(name) && !readsState) {
     verdict.problems.push(
       `adds a fixed ${shown(attr)}. Bind it to the component's state so it changes when the control does`,
@@ -227,7 +279,10 @@ function checkNewAttribute(element: VueElement, attr: Attr, context: Context, ve
   }
   if (name === "tabindex") {
     if (literals.some((literal) => /^\s*-/.test(literal))) verdict.review.push('adds tabindex="-1"');
-    else if (!interactive && !has(/^role$/)) verdict.problems.push(`adds ${shown(attr)} to a <${tag}> with no role`);
+    else if (literals.some((literal) => Number.parseInt(literal, 10) > 0)) {
+      // WCAG 2.4.3: a positive tabindex pulls the control ahead of everything else in the focus order.
+      verdict.problems.push(`adds ${shown(attr)}. A positive tabindex breaks the focus order; use 0`);
+    } else if (!interactive && !has(/^role$/)) verdict.problems.push(`adds ${shown(attr)} to a <${tag}> with no role`);
   }
   if (name === "id" && !bound) {
     if (context.existingIds.has(value))
@@ -244,6 +299,35 @@ function checkNewAttribute(element: VueElement, attr: Attr, context: Context, ve
   }
 
   if (!NAME_ATTRIBUTES.test(name)) return;
+  const words = literals.map((literal) =>
+    literal
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim(),
+  );
+  const generic = words.find((word) => GENERIC_NAMES.has(word) || word === tag.toLowerCase());
+  if (name !== "alt" && generic !== undefined) {
+    verdict.problems.push(
+      `adds the generic name "${generic}", which does not say what the control does or where it goes`,
+    );
+    return;
+  }
+  // WCAG 2.5.3: a name must contain the text people see, or voice control users cannot say it.
+  const seen = visibleText(element.children);
+  const visible = wordsOf(seen.text);
+  // For a binding, only its fixed text can be checked: what a placeholder reads is unknown until run time.
+  const spoken = wordsOf(bound ? fixedText(value) : value);
+  if (name === "aria-label" && visible !== "" && !` ${spoken} `.includes(` ${visible} `)) {
+    verdict.problems.push(
+      `adds aria-label "${value.slice(0, 60)}", which leaves out the visible text "${visible.slice(0, 40)}"`,
+    );
+    return;
+  }
+  if (name === "aria-label" && seen.dynamic) {
+    verdict.review.push(
+      `${HONESTY.draft} Some of the visible text on this <${tag}> comes from code: check the name contains it`,
+    );
+  }
   const empty = attr.value === null || (literals.length === 1 && literals[0] === "" && !readsState);
   if (name === "alt" && empty) {
     verdict.review.push('adds an empty alt="", which tells assistive technology to skip the image');
@@ -260,10 +344,49 @@ function checkNewAttribute(element: VueElement, attr: Attr, context: Context, ve
   verdict.review.push(`${HONESTY.draft} ${how}${translated}${unseen}`);
 }
 
+/** Lowercase words, so punctuation and spacing do not decide whether a name contains the visible text. */
+function wordsOf(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+function hiddenFromSight(element: VueElement): boolean {
+  return attributesOf(element).some(
+    (attr) =>
+      (attr.name === "aria-hidden" && (attr.value === null || /^\s*['"]?true['"]?\s*$/.test(attr.value))) ||
+      attr.name === "hidden" ||
+      (attr.name === "class" && !attr.bound && UNSEEN_CLASS.test(attr.value ?? "")),
+  );
+}
+
+/** The text a sighted user sees inside a control, at any depth. `dynamic` when part of it comes from code. */
+function visibleText(nodes: readonly VueNode[]): { text: string; dynamic: boolean } {
+  let text = "";
+  let dynamic = false;
+  for (const node of nodes) {
+    if (node.type === NodeType.Text) text += ` ${textOf(node)}`;
+    else if (node.type === NodeType.Interpolation) dynamic = true;
+    else if (isBlock(node)) {
+      dynamic = true;
+      const inner = visibleText(node.children);
+      text += ` ${inner.text}`;
+    } else if (isElement(node) && node.tag !== "svg" && !hiddenFromSight(node)) {
+      const inner = visibleText(node.children);
+      text += ` ${inner.text}`;
+      dynamic ||= inner.dynamic;
+    }
+  }
+  return { text: collapse(text), dynamic };
+}
+
 function checkNewText(text: string, verdict: Verdict): void {
   const literal = collapse(text);
   if (/[{}]/.test(literal) || URL_LIKE.test(literal) || literal.length > MAX_VALUE_LENGTH) {
     verdict.problems.push("adds text that is too long, contains a URL or contains template syntax");
+  } else if (ENTITY.test(literal)) {
+    verdict.problems.push("adds text with an HTML entity. Write the character itself");
   } else if (literal !== "") {
     verdict.review.push(`${HONESTY.draft} New text: ${JSON.stringify(literal.slice(0, 80))}.`);
   }
@@ -280,6 +403,10 @@ function checkInserted(node: VueNode, parent: VueElement | undefined, context: C
     const problem = expressionProblem(expression, context.known);
     if (problem !== undefined) verdict.problems.push(`adds {{ ${expression.trim().slice(0, 60)} }}, which ${problem}`);
     else verdict.review.push(`${HONESTY.draft} New text from {{ ${expression.trim().slice(0, 60)} }}.`);
+    return;
+  }
+  if (isBlock(node)) {
+    verdict.problems.push("adds code in braces. Only markup and simple values can be added");
     return;
   }
   if (node.type === NodeType.Comment) {
@@ -320,11 +447,42 @@ function sameHead(old: VueNode, now: VueNode, parent: VueElement | undefined): b
     return tagOk && old.ns === now.ns && behaviour(old) === behaviour(now);
   }
   if (old.type === NodeType.Interpolation) return expressionOf(old) === expressionOf(now);
+  if (isBlock(old) && isBlock(now)) return old.code === now.code;
   return collapse(textOf(old)) === collapse(textOf(now));
+}
+
+/** `{...props}` in JSX, or `v-bind="object"` in Vue: either one sets attributes the gate cannot see. */
+function isSpread(prop: VueAttribute | VueDirective): boolean {
+  return (
+    prop.type === NodeType.Directive && (prop.name === "spread" || (prop.name === "bind" && prop.arg === undefined))
+  );
+}
+
+function propKey(prop: VueAttribute | VueDirective): string {
+  if (prop.type === NodeType.Attribute) return prop.name;
+  return `${prop.name}:${prop.arg?.content ?? ""}=${prop.exp?.content ?? ""}`;
+}
+
+// Around a spread, whichever comes last wins. Moving a prop past it, or adding a fixed attribute the spread
+// may already set (a button's type, an input's name), changes behaviour the gate cannot see.
+function checkSpreadOrder(old: VueElement, now: VueElement, verdict: Verdict): void {
+  const had = old.props.map(propKey);
+  const kept = new Set(had);
+  const still = now.props.map(propKey).filter((key) => kept.has(key));
+  if (still.length !== had.length || still.some((key, index) => key !== had[index])) {
+    verdict.problems.push(`moves or changes props around a spread on <${now.tag}>. Only additions are allowed there`);
+  }
+  const before = new Set(attributesOf(old).map((attr) => attr.name));
+  for (const attr of attributesOf(now)) {
+    if (FIXED_ONCE_SET.test(attr.name) && !before.has(attr.name)) {
+      verdict.problems.push(`adds ${shown(attr)} to a <${now.tag}> whose spread may already set it`);
+    }
+  }
 }
 
 function compareElements(old: VueElement, now: VueElement, context: Context, verdict: Verdict): void {
   if (old.tag !== now.tag) verdict.review.push(`changes a <${old.tag}> into a <${now.tag}>`);
+  if (old.props.some(isSpread)) checkSpreadOrder(old, now, verdict);
 
   const before = new Map(attributesOf(old).map((attr) => [key(attr), attr]));
   const after = new Map(attributesOf(now).map((attr) => [key(attr), attr]));
@@ -361,13 +519,22 @@ function compareElements(old: VueElement, now: VueElement, context: Context, ver
   alignChildren(old.children, now.children, now, context, verdict);
 }
 
-function compareNodes(old: VueNode, now: VueNode, context: Context, verdict: Verdict): void {
+function compareNodes(
+  old: VueNode,
+  now: VueNode,
+  parent: VueElement | undefined,
+  context: Context,
+  verdict: Verdict,
+): void {
   if (isElement(old) && isElement(now)) compareElements(old, now, context, verdict);
+  // The code is identical (sameHead checked it); the markup it renders belongs to the same parent.
+  if (isBlock(old) && isBlock(now)) alignChildren(old.children, now.children, parent, context, verdict);
 }
 
 function describe(node: VueNode): string {
   if (isElement(node)) return `<${node.tag}>`;
   if (node.type === NodeType.Interpolation) return `{{ ${expressionOf(node).trim().slice(0, 40)} }}`;
+  if (isBlock(node)) return `the code {${node.code.replaceAll("\u0000", "...").trim().slice(0, 40)}}`;
   if (node.type === NodeType.Comment) return "a comment";
   return `the text ${JSON.stringify(collapse(textOf(node)).slice(0, 40))}`;
 }
@@ -402,12 +569,12 @@ function alignChildren(
     // is not mistaken for the old one.
     const exact = candidates.find((index) => {
       const trial: Verdict = { problems: [], review: [] };
-      compareNodes(node, now[index] as VueNode, context, trial);
+      compareNodes(node, now[index] as VueNode, parent, context, trial);
       return trial.problems.length === 0;
     });
     const match = exact ?? (candidates[0] as number);
     for (let index = next; index < match; index++) checkInserted(now[index] as VueNode, parent, context, verdict);
-    compareNodes(node, now[match] as VueNode, context, verdict);
+    compareNodes(node, now[match] as VueNode, parent, context, verdict);
     next = match + 1;
   }
   for (let index = next; index < now.length; index++) checkInserted(now[index] as VueNode, parent, context, verdict);
@@ -418,6 +585,11 @@ function collectContext(children: readonly VueNode[]): Context {
   const ids: string[] = [];
   const visit = (node: VueNode) => {
     if (node.type === NodeType.Interpolation) expressions.push(expressionOf(node));
+    if (isBlock(node)) {
+      expressions.push(node.code.replaceAll("\u0000", " "));
+      node.children.forEach(visit);
+      return;
+    }
     if (!isElement(node)) return;
     for (const prop of node.props) {
       if (prop.type === NodeType.Directive && prop.exp) expressions.push(prop.exp.content);
@@ -439,9 +611,26 @@ function errorsOf(result: ReturnType<SfcParse>): string[] {
   return result.errors.map((error) => (typeof error === "string" ? error : error.message));
 }
 
-function checkFile(change: FileChange, parse: SfcParse, verdict: Verdict): void {
+/** The project's own parsers. The gate refuses a file whose parser is missing rather than guess. */
+export interface Parsers {
+  vue?: SfcParse;
+  typescript?: TypeScript;
+}
+
+function checkFile(change: FileChange, parsers: Parsers, verdict: Verdict): void {
+  if (/\.[jt]sx$/.test(change.path)) {
+    if (!parsers.typescript)
+      verdict.problems.push("TypeScript was not found in the project, so JSX cannot be read safely");
+    else checkJsxFile(change, parsers.typescript, verdict);
+    return;
+  }
   if (!change.path.endsWith(".vue")) {
-    verdict.problems.push("only Vue component templates can be changed automatically");
+    verdict.problems.push("only Vue templates and JSX markup can be changed automatically");
+    return;
+  }
+  const parse = parsers.vue;
+  if (!parse) {
+    verdict.problems.push("Vue's compiler was not found in the project, so the template cannot be read safely");
     return;
   }
 
@@ -495,13 +684,51 @@ function checkFile(change: FileChange, parse: SfcParse, verdict: Verdict): void 
  * load something external, or hide, move or remove what is already there.
  * `parse` must be the project's own `vue/compiler-sfc` parse, so the gate reads what Vue will compile.
  */
-export function safetyGate(changes: readonly FileChange[], parse: SfcParse): GateResult {
+/**
+ * JSX: everything outside the markup must be byte for byte the same, which keeps imports, hooks, handlers
+ * and types out of reach. Each piece of markup is then compared with the same rules as a Vue template.
+ */
+function checkJsxFile(change: FileChange, ts: TypeScript, verdict: Verdict): void {
+  let before: ReturnType<typeof readJsx>;
+  let after: ReturnType<typeof readJsx>;
+  try {
+    before = readJsx(ts, change.path, change.before);
+    after = readJsx(ts, change.path, change.after);
+  } catch {
+    verdict.problems.push("TypeScript could not read the file");
+    return;
+  }
+  if (before.errors.length > 0) {
+    verdict.problems.push(`TypeScript already reports a problem in this file (${before.errors[0]}). It needs a person`);
+    return;
+  }
+  if (after.errors.length > 0) {
+    verdict.problems.push(`the change makes TypeScript report a problem: ${after.errors[0]}`);
+    return;
+  }
+  if (before.outside !== after.outside) {
+    verdict.problems.push("changes code outside JSX. Imports, hooks, handlers and types need a person");
+    return;
+  }
+  // The same outside means the same number of markup pieces, in the same places. Checked anyway.
+  if (before.roots.length !== after.roots.length) {
+    verdict.problems.push("changes how many pieces of JSX the file has");
+    return;
+  }
+  const context = collectContext(before.roots);
+  before.roots.forEach((root, index) => {
+    const replacement = after.roots[index];
+    if (replacement) alignChildren([root], [replacement], undefined, context, verdict);
+  });
+}
+
+export function safetyGate(changes: readonly FileChange[], parsers: Parsers): GateResult {
   const problems: string[] = [];
   const review: string[] = [];
 
   for (const change of changes) {
     const verdict: Verdict = { problems: [], review: [] };
-    checkFile(change, parse, verdict);
+    checkFile(change, parsers, verdict);
     problems.push(...verdict.problems.map((message) => `${change.path}: ${message}`));
     review.push(...verdict.review.map((message) => `${change.path}: ${message}`));
   }
@@ -509,5 +736,5 @@ export function safetyGate(changes: readonly FileChange[], parse: SfcParse): Gat
   if (problems.length > 0) return { gate: "safety", passed: false, detail: [...new Set(problems)].sort().join("\n") };
   if (review.length > 0)
     return { gate: "safety", passed: true, flagged: true, detail: [...new Set(review)].sort().join("\n") };
-  return { gate: "safety", passed: true, detail: "template-only change with no new code paths" };
+  return { gate: "safety", passed: true, detail: "markup-only change with no new code paths" };
 }

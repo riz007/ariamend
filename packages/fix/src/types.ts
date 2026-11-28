@@ -35,7 +35,7 @@ export interface Attempt {
   edits: StagedEdit[];
   gates: GateResult[];
   costUsd: number;
-  stopReason: "finish" | "give_up" | "refusal" | "max_turns" | "max_tokens" | "budget" | "error";
+  stopReason: "finish" | "give_up" | "refusal" | "unavailable" | "max_turns" | "max_tokens" | "budget" | "error";
   /** The model's own summary, or its reason for giving up. Model output: escape before rendering. */
   summary?: string;
 }

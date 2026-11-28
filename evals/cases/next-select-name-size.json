@@ -1,0 +1,15 @@
+{
+  "id": "next-select-name-size",
+  "fixture": "next-app",
+  "target": "/products/trail-mug",
+  "checkpoint": "load",
+  "ruleId": "select-name",
+  "expect": {
+    "outcome": "accepted",
+    "files": ["components/SizePicker.tsx"],
+    "mustContain": ["id=\""],
+    "mustNotContain": ["aria-label=", "title="],
+    "mustKeep": ["<select", "Size"]
+  },
+  "notes": "The visible \"Size\" text should become the label, tied with htmlFor and id."
+}

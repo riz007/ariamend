@@ -14,12 +14,14 @@ import {
   ok,
   type ResolvedConfig,
   type Result,
+  readCommitted,
   runCommand,
   scanTargets,
   startDevServer,
 } from "@ariamend/core";
 import { type Browser, chromium } from "playwright";
 import { Agent, type AgentStop, type ModelClient } from "./agent.js";
+import { captureElement, type ElementState } from "./element-state.js";
 import type { EvidenceScreenshot } from "./evidence.js";
 import {
   buildGate,
@@ -30,8 +32,10 @@ import {
   scopeGate,
   visualGate,
 } from "./gates/index.js";
-import { pixelDiffRatio } from "./gates/visual.js";
-import { loadSfcParser, type SfcParse } from "./gates/vue-sfc.js";
+import { loadTypeScript } from "./gates/jsx.js";
+import type { Parsers } from "./gates/safety.js";
+import { type ElementComparison, pixelDiffRatio } from "./gates/visual.js";
+import { loadSfcParser } from "./gates/vue-sfc.js";
 import { resolveModels } from "./models.js";
 import type { PathPolicy } from "./paths.js";
 import { requirePrice, UnknownPriceError } from "./pricing.js";
@@ -49,6 +53,8 @@ export interface RunFixOptions {
   configPath?: string;
   /** Either way the working tree is restored. A real run also returns the gated file contents for delivery. */
   dryRun: boolean;
+  /** The checked-out commit. Files must match it when first edited (see Workspace). */
+  baseline?: string;
   client: ModelClient;
   /** Fingerprints an open Ariamend pull request already fixes. They are skipped. */
   coveredByOpenPr?: ReadonlySet<string>;
@@ -61,6 +67,8 @@ export interface RunFixOptions {
   budgetUsd?: number;
   /** Restrict the run to the group that contains this fingerprint. */
   onlyFinding?: string;
+  /** Only groups with a finding of one of these rules at one of these check points. Evals use it to skip the rest. */
+  focus?: ReadonlyArray<{ ruleId: string; target: string; checkpoint: string }>;
   log?: (line: string) => void;
 }
 
@@ -83,7 +91,12 @@ interface Snapshot extends RescanInput {
   /** PNG per "target | checkpoint". */
   screenshots: Map<string, Buffer>;
   hints: Map<string, SourceHint[]>;
+  elements: Map<string, ElementState>;
 }
+
+// Elements recorded per check point. Enough for any group; a page with more findings than this is
+// still scanned in full, and the rest are simply not compared element by element.
+const MAX_ELEMENTS_PER_CHECKPOINT = 100;
 
 interface Run {
   config: ResolvedConfig;
@@ -100,12 +113,17 @@ interface Run {
   log: (line: string) => void;
   spentUsd: number;
   lockedFiles: ReadonlySet<string>;
-  parse: SfcParse;
+  parsers: Parsers;
 }
 
-async function snapshot(run: Run): Promise<Snapshot> {
+/**
+ * Scan every target. Besides findings and screenshots it records the state of each finding's element and,
+ * for the scan after a fix, of the group's elements too, found again by their old selectors.
+ */
+async function snapshot(run: Run, watch: readonly Finding[] = []): Promise<Snapshot> {
   const screenshots = new Map<string, Buffer>();
   const hints = new Map<string, SourceHint[]>();
+  const elements = new Map<string, ElementState>();
   const report = await scanTargets({
     browser: run.browser,
     baseUrl: run.config.app.dev?.url ?? "",
@@ -119,26 +137,55 @@ async function snapshot(run: Run): Promise<Snapshot> {
       for (const finding of findings) {
         hints.set(finding.fingerprint, await run.adapter.collectSourceHints(page, finding.selector, run.root));
       }
+      const watched = watch.filter((finding) => finding.target === target && finding.checkpoint === checkpoint);
+      const recorded = new Set<string>();
+      for (const finding of [...watched, ...findings]) {
+        if (recorded.has(finding.fingerprint) || recorded.size >= MAX_ELEMENTS_PER_CHECKPOINT) continue;
+        recorded.add(finding.fingerprint);
+        elements.set(finding.fingerprint, await captureElement(page, finding));
+      }
+      // Element screenshots scroll the page. Put it back, so a journey's next steps start where they expect.
+      await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
     },
   });
   return {
     findings: report.findings,
+    otherFindings: report.otherFindings,
+    incomplete: report.incomplete,
     scanned: report.scanned,
     failures: report.failures,
     screenshots,
     hints,
+    elements,
   };
 }
 
-async function worstPixelRatio(run: Run, before: Snapshot, after: Snapshot): Promise<number> {
+async function compareVisually(
+  run: Run,
+  group: FindingGroup,
+  before: Snapshot,
+  after: Snapshot,
+): Promise<{ ratio: number; elements: ElementComparison[] }> {
   const page = await run.browser.newPage();
   try {
-    let worst = 0;
+    let ratio = 0;
     for (const [key, image] of before.screenshots) {
       const other = after.screenshots.get(key);
-      worst = Math.max(worst, other ? await pixelDiffRatio(page, image, other) : 1);
+      ratio = Math.max(ratio, other ? await pixelDiffRatio(page, image, other) : 1);
     }
-    return worst;
+    const elements: ElementComparison[] = [];
+    for (const finding of group.findings) {
+      const was = before.elements.get(finding.fingerprint);
+      const now = after.elements.get(finding.fingerprint);
+      if (!was?.visible || !now?.visible || was.unknown) continue;
+      elements.push({
+        selector: finding.selector,
+        before: { width: was.width, height: was.height },
+        after: { width: now.width, height: now.height },
+        ...(was.image && now.image ? { pixelRatio: await pixelDiffRatio(page, was.image, now.image, "shared") } : {}),
+      });
+    }
+    return { ratio, elements };
   } finally {
     await page.close();
   }
@@ -183,7 +230,7 @@ async function gate(
 
   results.push(scopeGate(changes, run.policy));
   if (failed()) return { results };
-  results.push(safetyGate(changes, run.parse));
+  results.push(safetyGate(changes, run.parsers));
   if (failed()) return { results };
 
   if (!(await run.workspace.apply(group.id, context.session.edits))) {
@@ -199,12 +246,12 @@ async function gate(
     if (failed()) return { results };
 
     await sleep(RELOAD_WAIT_MS);
-    let after = await snapshot(run);
+    let after = await snapshot(run, group.findings);
     let rescan = rescanGate(group.findings, baseline, after);
     // "Still reported" can mean the dev server had not reloaded yet. Look once more before believing it.
     if (!rescan.passed && after.failures.length === 0) {
       await sleep(RELOAD_WAIT_MS * 2);
-      after = await snapshot(run);
+      after = await snapshot(run, group.findings);
       rescan = rescanGate(group.findings, baseline, after);
     }
     results.push(rescan);
@@ -223,8 +270,8 @@ async function gate(
       return { results };
     }
 
-    const ratio = await worstPixelRatio(run, baseline, after);
-    results.push(visualGate(ratio, run.config.fix.visualDiffThreshold, group.ruleId));
+    const visual = await compareVisually(run, group, baseline, after);
+    results.push(visualGate(visual.ratio, run.config.fix.visualDiffThreshold, group.ruleId, visual.elements));
     if (failed()) return { results };
     kept = true;
     return { results, after };
@@ -261,8 +308,8 @@ async function fixGroup(
   let tools = context();
   let stop = await agent.start(tools, groupMessage(group));
 
-  // A refusal gets one fresh try on the fallback model.
-  if (stop.reason === "refusal") {
+  // A refusal, or the fix model being unavailable, gets one fresh try on the fallback model.
+  if (stop.reason === "refusal" || stop.reason === "unavailable") {
     attempts.push(attemptFrom(model, stop, tools, agent.costUsd));
     model = run.models.fallback;
     agent = new Agent({
@@ -386,11 +433,19 @@ export async function runFix(options: RunFixOptions): Promise<Result<FixRun>> {
     throw error;
   }
 
-  const parse = loadSfcParser(root);
-  if (parse === undefined) {
+  // Fixes are judged with the project's own parsers. A framework whose parser is missing cannot be judged.
+  const parsers: Parsers = { vue: loadSfcParser(root), typescript: loadTypeScript(root) };
+  const extensions = adapter.defaults.templateExtensions;
+  if (extensions.includes(".vue") && !parsers.vue) {
     return fail(
       "config-invalid",
       `Could not load vue/compiler-sfc from ${root}. Install the project's dependencies first.`,
+    );
+  }
+  if (extensions.some((extension) => extension === ".tsx" || extension === ".jsx") && !parsers.typescript) {
+    return fail(
+      "config-invalid",
+      `Could not load typescript from ${root}. Ariamend reads JSX with the project's own TypeScript: add it as a dev dependency.`,
     );
   }
   const delimiters = await customDelimiters(root);
@@ -415,7 +470,11 @@ export async function runFix(options: RunFixOptions): Promise<Result<FixRun>> {
   if (!server.ok) return server;
   let devServer: DevServer | undefined = server.value;
 
-  const workspace = new Workspace(policy);
+  const baseline = options.baseline;
+  const workspace = new Workspace(
+    policy,
+    baseline === undefined ? undefined : (path) => readCommitted(root, baseline, path),
+  );
   let browser: Browser | undefined;
 
   // A dry run leaves the working tree exactly as it found it, whatever happened. Each step runs even if another fails.
@@ -470,7 +529,7 @@ export async function runFix(options: RunFixOptions): Promise<Result<FixRun>> {
       log,
       spentUsd: 0,
       lockedFiles: options.lockedFiles ?? new Set(),
-      parse,
+      parsers,
     };
 
     log("Scanning");
@@ -484,14 +543,19 @@ export async function runFix(options: RunFixOptions): Promise<Result<FixRun>> {
       findings: baseline.findings,
       hints: baseline.hints,
       ruleTiers: config.fix.ruleTiers,
-      maxGroups: options.maxFixes ?? config.fix.maxFixesPerRun,
+      // A filter picks groups by what they contain, so it must see every group, not only the first few.
+      maxGroups: options.onlyFinding || options.focus ? 50 : (options.maxFixes ?? config.fix.maxFixesPerRun),
       ...(options.coveredByOpenPr ? { coveredByOpenPr: options.coveredByOpenPr } : {}),
     });
-    const groups = options.onlyFinding
-      ? triaged.groups.filter((group) =>
-          group.findings.some((finding: Finding) => finding.fingerprint === options.onlyFinding),
-        )
-      : triaged.groups;
+    const focus = options.focus;
+    const wanted = (finding: Finding) =>
+      (options.onlyFinding === undefined || finding.fingerprint === options.onlyFinding) &&
+      (focus === undefined ||
+        focus.some(
+          (item) =>
+            item.ruleId === finding.ruleId && item.target === finding.target && item.checkpoint === finding.checkpoint,
+        ));
+    const groups = triaged.groups.filter((group) => group.findings.some(wanted));
     if (options.onlyFinding && groups.length === 0) {
       return fail("config-invalid", `No fixable finding has the fingerprint ${options.onlyFinding}.`);
     }

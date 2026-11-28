@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { captureTail, spawnShell, stopProcess } from "./command.js";
+import { captureTail, spawnShell, stopProcess, stopSandboxProcesses } from "./command.js";
 import { fail, ok, type Result } from "./result.js";
 
 export interface DevServerOptions {
@@ -53,7 +53,16 @@ export async function startDevServer(options: DevServerOptions): Promise<Result<
       const reason = spawnError?.message ?? `exited with code ${child.exitCode ?? child.signalCode}`;
       return fail("dev-server", `"${options.command}" ${reason} before ${options.url} responded.\n${tail()}`);
     }
-    if (await responds(options.url)) return ok({ reused: false, stop: () => stopProcess(child) });
+    if (await responds(options.url)) {
+      return ok({
+        reused: false,
+        // Checks and the build only run while the dev server does, so this is when nothing sandboxed may remain.
+        stop: async () => {
+          await stopProcess(child);
+          await stopSandboxProcesses();
+        },
+      });
+    }
     await sleep(POLL_MS);
   }
 

@@ -38,6 +38,8 @@ export interface RunDebtOptions<Existing extends ExistingPullRequest> {
   port: DeliveryPort<Existing>;
   maxFixes?: number;
   budgetUsd?: number;
+  /** Where to write the evidence pack. Defaults to .ariamend next to the config. */
+  evidenceDir?: string;
   log?: (line: string) => void;
 }
 
@@ -68,11 +70,12 @@ export async function runDebt<Existing extends ExistingPullRequest>(
   const existing = await options.port.existing();
   if (!existing.ok) return existing;
 
-  const evidenceDir = join(root, EVIDENCE_DIR);
+  const evidenceDir = options.evidenceDir ?? join(root, EVIDENCE_DIR);
   const run = await runFix({
     cwd: options.cwd,
     ...(options.configPath !== undefined ? { configPath: options.configPath } : {}),
     dryRun: false,
+    baseline: options.checkedOut,
     client: options.client,
     coveredByOpenPr: new Set(existing.value?.covered ?? []),
     lockedFiles: new Set(

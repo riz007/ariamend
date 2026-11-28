@@ -163,3 +163,42 @@ describe("runGates", () => {
     expect((await runGates([() => ({ gate: "scope", passed: true, detail: "" })])).passed).toBe(true);
   });
 });
+
+describe("visualGate: fixed elements", () => {
+  const box = (width: number, height: number) => ({ width, height });
+  const element = (overrides: Partial<import("./visual.js").ElementComparison> = {}) => ({
+    selector: ".close",
+    before: box(44, 44),
+    after: box(44, 44),
+    pixelRatio: 0,
+    ...overrides,
+  });
+
+  it("passes and says so when every fixed element looks the same", () => {
+    expect(visualGate(0, 0.02, "button-name", [element(), element({ selector: ".wishlist" })])).toEqual({
+      gate: "visual",
+      passed: true,
+      detail: "0.00% of pixels changed, 2 fixed element(s) unchanged",
+    });
+  });
+
+  it("fails a broken control too small to move the page-wide number", () => {
+    const result = visualGate(0.002, 0.02, "button-name", [element({ pixelRatio: 0.4 })]);
+    expect(result).toMatchObject({ passed: false, detail: expect.stringContaining("40.0% of .close looks different") });
+  });
+
+  it("fails when the element changes size, and tolerates rounding", () => {
+    expect(visualGate(0, 0.02, "button-name", [element({ after: box(96, 44) })])).toMatchObject({
+      passed: false,
+      detail: expect.stringContaining("changed size from 44x44 to 96x44"),
+    });
+    expect(visualGate(0, 0.02, "button-name", [element({ after: box(45, 43) })]).passed).toBe(true);
+  });
+
+  it("passes with a flag where a visible change is the point", () => {
+    expect(visualGate(0, 0.02, "color-contrast", [element({ pixelRatio: 0.6 })])).toMatchObject({
+      passed: true,
+      flagged: true,
+    });
+  });
+});

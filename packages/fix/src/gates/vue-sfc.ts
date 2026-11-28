@@ -14,6 +14,8 @@ export const NodeType = {
   Interpolation: 5,
   Attribute: 6,
   Directive: 7,
+  /** Not a Vue node: code in JSX braces that renders markup, such as {items.map(...)} or {open ? <p/> : null}. */
+  Block: 100,
 } as const;
 
 export interface VueAttribute {
@@ -39,8 +41,17 @@ export interface VueElement {
   children: VueNode[];
 }
 
+/** Code in JSX braces that renders markup. The code must not change; the markup inside is compared as usual. */
+export interface CodeBlock {
+  type: 100;
+  /** The expression with each piece of markup inside it replaced by a placeholder. */
+  code: string;
+  children: VueNode[];
+}
+
 export type VueNode =
   | VueElement
+  | CodeBlock
   | { type: 2; content: string }
   | { type: 3; content: string }
   | { type: 5; content: { content: string } }

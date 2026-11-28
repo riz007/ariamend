@@ -33,6 +33,9 @@ inputs:
   budget-usd:
     description: Override fix.budgetUsd
     required: false
+  isolate:
+    description: "Run the project's dev server, checks and build as a separate user that can reach only the workspace. auto (default) does it on Linux runners with passwordless sudo and warns elsewhere; true fails when it cannot; false turns it off"
+    default: auto
 
 outputs:
   fixes-accepted:
@@ -71,6 +74,13 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       run: node_modules/.bin/ariamend install-browser --with-deps
 
+    - name: Create the sandbox user
+      id: sandbox
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/packages/action/scripts/sandbox-user.sh" "$INPUT_ISOLATE" "$GITHUB_WORKSPACE"'
+      env:
+        INPUT_ISOLATE: ${{ inputs.isolate }}
+
     - name: Run Ariamend
       id: run
       shell: bash
@@ -87,3 +97,11 @@ runs:
         INPUT_GITHUB_TOKEN: ${{ inputs.github-token }}
         INPUT_MAX_FIXES: ${{ inputs.max-fixes }}
         INPUT_BUDGET_USD: ${{ inputs.budget-usd }}
+        ARIAMEND_SANDBOX_USER: ${{ steps.sandbox.outputs.user }}
+
+    - name: Stop the sandbox user's processes
+      if: always() && steps.sandbox.outputs.user != ''
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/packages/action/scripts/sandbox-user.sh" cleanup "$GITHUB_WORKSPACE" "$GIT_INODE"'
+      env:
+        GIT_INODE: ${{ steps.sandbox.outputs.git-inode }}

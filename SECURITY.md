@@ -12,13 +12,20 @@ Include what you ran, what you expected and what happened. A failing input for t
 
 - **Model output running as code.** The model can only stage exact-match edits through a fixed set of tools. It has no shell, no network and no direct file writes. A plain-code safety gate then reads the old and new template with your project's own Vue compiler, so it sees exactly what Vue will compile, and requires every existing node to still be there, in order, with only additions from a short list: naming and ARIA attributes, labels, simple elements and simple bindings. Script, style, comments, event handlers, links, URLs, and anything moved, swapped or removed are rejected.
 - **Page and repository content steering the model.** Page text, product data, repository files and comments are passed to the model as labelled data. The gates do not trust the model's own account of its change.
-- **Keys leaking into your project's code.** Your dev server, checks and build run without `ANTHROPIC_*`, `ARIAMEND_*`, GitHub tokens or the Actions files that pass state between steps. Their output is redacted before it reaches logs, the model or the evidence pack.
+- **Keys leaking into your project's code.** In the Action on Linux, your dev server, checks and build run as a separate user that cannot read Ariamend's process environment, `.git` or the runner's temp folder. Everywhere, they run without `ANTHROPIC_*`, `ARIAMEND_*`, GitHub tokens or the Actions files that pass state between steps. Their output is redacted before it reaches logs, the model or the evidence pack.
 - **Changes to your default branch.** Ariamend commits through the GitHub API to a branch named `ariamend/debt-*`, never force-pushes and never merges. It only adds to a pull request that its own identity opened and committed to, and refuses to deliver unless the checkout is clean and still the head of the default branch.
 - **Running on untrusted code.** The Action refuses to run on anything but `schedule`, `workflow_dispatch` or `push`, so pull requests, forks and comments never trigger it.
 
 ## What it does not prevent
 
-- **Your project's own code runs** during the checks, rescan and build gates. If that code is hostile, it runs with the permissions of the CI job. Check out with `persist-credentials: false`, as the example workflow does, and give the job only `contents: write` and `pull-requests: write`.
+- **Your project's own code runs** during the checks, rescan and build gates. On Linux runners with passwordless sudo, such as GitHub's hosted Ubuntu runners, the Action runs it as a separate user, `ariamend-sandbox`, which:
+  - cannot read `.git`, the runner's temp folder (where the evidence pack is written) or Ariamend's process environment, which holds the API key;
+  - cannot change `node_modules`, apart from the `.cache`, `.vite` and `.vite-temp` folders dev servers write to, and cannot rename `.git` or `node_modules`;
+  - can still change the rest of the workspace. Ariamend refuses to edit a file that no longer matches the checked-out commit, so those changes never reach a pull request. Build output and caches it writes can still be read by later steps in the job, such as `actions/cache`;
+  - has network access, and can read anything on the machine that any user can read;
+  - is stopped, with everything it started, when the run ends.
+
+  Code that ran before Ariamend, such as install scripts during `pnpm install`, ran as the runner and is not contained. On macOS or Windows runners, runners without sudo, with `isolate: false`, or in local runs, project commands run as your own user with the permissions of the CI job. In every case, check out with `persist-credentials: false`, as the example workflow does, and give the job only `contents: write` and `pull-requests: write`.
 - **Code and page snippets are sent to the Anthropic API** under your key and Anthropic's commercial terms.
 - **Automated checks cannot prove a fix is right.** Every pull request needs a person to review it.
 

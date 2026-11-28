@@ -16,6 +16,8 @@
       "!evals/runs",
       "!evals/results",
       "!fixtures/*/app",
+      "!fixtures/*/components",
+      "!fixtures/*/data",
       "!fixtures/*/public"
     ]
   },

@@ -85,6 +85,8 @@ function firstLine(error: unknown): string {
 
 export async function scanTargets(input: ScanInput): Promise<ScanReport> {
   const findings: Finding[] = [];
+  const otherFindings: Finding[] = [];
+  const incomplete: Finding[] = [];
   const scanned: ScannedCheckpoint[] = [];
   const failures: ScanFailure[] = [];
   let engineVersion = "unknown";
@@ -100,6 +102,8 @@ export async function scanTargets(input: ScanInput): Promise<ScanReport> {
     scanned.push({ target, checkpoint, url: where.url });
     const found = result.findings.map((raw) => toFinding(raw, where));
     findings.push(...found);
+    otherFindings.push(...result.otherFindings.map((raw) => toFinding(raw, where)));
+    incomplete.push(...result.incomplete.map((raw) => toFinding(raw, where)));
     await input.onCheckpoint?.({ page, target, checkpoint, findings: found });
   };
 
@@ -148,6 +152,8 @@ export async function scanTargets(input: ScanInput): Promise<ScanReport> {
     engine: { id: input.engine.id, version: engineVersion },
     scanned: scanned.sort((a, b) => compare(a.target, b.target) || compare(a.checkpoint, b.checkpoint)),
     findings: sortFindings(findings),
+    otherFindings: sortFindings(otherFindings),
+    incomplete: sortFindings(incomplete),
     failures: failures.sort((a, b) => compare(a.target, b.target)),
   };
 }

@@ -12,6 +12,8 @@ import {
   startDevServer,
 } from "@ariamend/core";
 import {
+  captureElement,
+  type ElementState,
   loadSfcParser,
   pixelDiffRatio,
   type RescanInput,
@@ -43,8 +45,12 @@ interface Snapshot extends RescanInput {
   screenshot: Buffer;
 }
 
+// Records the cart's close button by its selector from the first scan, as the fix run does for a group.
+let watched: import("@ariamend/core").Finding[] = [];
+
 async function scanDrawer(): Promise<Snapshot> {
   let screenshot: Buffer | undefined;
+  const elements = new Map<string, ElementState>();
   const report = await scanTargets({
     browser,
     baseUrl: config.app.dev?.url ?? "",
@@ -53,12 +59,23 @@ async function scanDrawer(): Promise<Snapshot> {
     engine: axeEngine,
     tags: config.scan.tags,
     exclude: [],
-    onCheckpoint: async ({ page }) => {
+    onCheckpoint: async ({ page, findings }) => {
       screenshot = await page.screenshot({ animations: "disabled", caret: "hide" });
+      for (const finding of [...watched, ...findings]) {
+        if (!elements.has(finding.fingerprint)) elements.set(finding.fingerprint, await captureElement(page, finding));
+      }
     },
   });
   if (report.failures.length > 0 || !screenshot) throw new Error(JSON.stringify(report.failures));
-  return { findings: report.findings, scanned: report.scanned, failures: report.failures, screenshot };
+  return {
+    findings: report.findings,
+    otherFindings: report.otherFindings,
+    incomplete: report.incomplete,
+    scanned: report.scanned,
+    failures: report.failures,
+    elements,
+    screenshot,
+  };
 }
 
 // Vite needs a moment to notice the file change before a fresh page load serves it.
@@ -104,7 +121,7 @@ describe("gates on the nuxt fixture", () => {
     expect(scopeGate(changes, policy).passed).toBe(true);
     const parse = loadSfcParser(root);
     if (!parse) throw new Error("vue/compiler-sfc not found");
-    expect(safetyGate(changes, parse)).toMatchObject({ passed: true, flagged: true });
+    expect(safetyGate(changes, { vue: parse })).toMatchObject({ passed: true, flagged: true });
 
     expect(await workspace.apply("label", edit(fixed))).toBe(true);
     const after = await afterReload();
@@ -145,5 +162,58 @@ describe("gates on the nuxt fixture", () => {
     expect(await pixelDiffRatio(page, drawer.screenshot, drawer.screenshot)).toBe(0);
     expect(await pixelDiffRatio(page, drawer.screenshot, other)).toBeGreaterThan(0.02);
     await page.close();
+  });
+
+  describe("the element checks", () => {
+    async function attempt(newString: string) {
+      const before = await scanDrawer();
+      const group = before.findings.filter((finding) => finding.ruleId === "button-name");
+      watched = group;
+      expect(await workspace.apply("probe", edit(newString))).toBe(true);
+      try {
+        const after = await afterReload();
+        const rescan = rescanGate(group, before, after);
+        const page = await browser.newPage();
+        const elements = [];
+        for (const finding of group) {
+          const was = before.elements?.get(finding.fingerprint);
+          const now = after.elements?.get(finding.fingerprint);
+          if (!was?.visible || !now?.visible) continue;
+          elements.push({
+            selector: finding.selector,
+            before: { width: was.width, height: was.height },
+            after: { width: now.width, height: now.height },
+            ...(was.image && now.image ? { pixelRatio: await pixelDiffRatio(page, was.image, now.image) } : {}),
+          });
+        }
+        const ratio = await pixelDiffRatio(page, before.screenshot, after.screenshot);
+        await page.close();
+        return { rescan, visual: visualGate(ratio, config.fix.visualDiffThreshold, "button-name", elements), elements };
+      } finally {
+        watched = [];
+        await workspace.revert("probe");
+        await sleep(1500);
+      }
+    }
+
+    it("pass a correct fix and compare the fixed element itself", async () => {
+      const { rescan, visual, elements } = await attempt(CLOSE.replace("@click", 'aria-label="Close cart" @click'));
+      expect(rescan.passed).toBe(true);
+      expect(elements).toHaveLength(1);
+      expect(visual).toMatchObject({ passed: true, detail: expect.stringContaining("1 fixed element(s) unchanged") });
+    });
+
+    it("fail visible text squeezed into the round button, which the page-wide check alone misses", async () => {
+      const { rescan, visual, elements } = await attempt(`${CLOSE}<span>Close cart</span>`);
+      expect(rescan.passed).toBe(true);
+      expect(elements[0]?.pixelRatio ?? 0).toBeGreaterThan(0.05);
+      expect(visual).toMatchObject({ passed: false, detail: expect.stringContaining("must look the same") });
+    });
+
+    it("fail a fix that hides the button, even though the finding disappears", async () => {
+      // The hidden attribute alone would not do it here: the button's class sets display, which wins.
+      const { rescan } = await attempt(CLOSE.replace("@click", 'style="display: none" @click'));
+      expect(rescan).toMatchObject({ passed: false, detail: expect.stringContaining("no longer visible") });
+    });
   });
 });

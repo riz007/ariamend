@@ -58,10 +58,15 @@ export async function runEvals(io: Io, only: string | undefined): Promise<ExitCo
   const results: CaseResult[] = [];
   for (const fixture of [...new Set(cases.map((item) => item.fixture))].sort()) {
     io.stderr(`Fixture ${fixture}\n`);
+    // Only the groups the selected cases need: a filtered run should cost what it covers.
+    const focus = cases
+      .filter((item) => item.fixture === fixture)
+      .map(({ ruleId, target, checkpoint }) => ({ ruleId, target, checkpoint }));
     const run = await runFix({
       cwd: join(io.cwd, "fixtures", fixture),
       dryRun: true,
       client,
+      focus,
       log: (line) => io.stderr(`  ${printable(line)}\n`),
     });
     if (!run.ok) {

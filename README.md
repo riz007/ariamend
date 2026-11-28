@@ -4,9 +4,9 @@
 
 Ariamend scans a storefront's dev build, asks Claude for the smallest source change that clears each finding, and then proves every change with plain-code gates before a person sees it: your own typecheck, lint and build, a rescan, and a visual diff. Fixes that pass land in one pull request with an evidence pack. Fixes that fail are dropped and explained.
 
-Built for Nuxt and Vue storefronts first. Next.js is next.
+Works with Nuxt and Vue, Next.js, and React on Vite.
 
-> **Status: early (0.1.0).** Scanning, gated fixing, the evidence pack, pull request delivery and the GitHub Action all work on Nuxt today. Expect rough edges, and review every pull request it opens. See [What works today](#what-works-today) before you plan around it.
+> **Status: early (0.1.0).** Scanning, gated fixing, the evidence pack, pull request delivery and the GitHub Action work on Nuxt in the 0.1.0 release. Next.js and React support is on `main` and will ship in 0.2.0. Expect rough edges, and review every pull request it opens. See [What works today](#what-works-today) before you plan around it.
 
 [![npm](https://img.shields.io/npm/v/ariamend)](https://www.npmjs.com/package/ariamend)
 
@@ -74,17 +74,17 @@ Each axe rule sits in a tier that decides how far Ariamend is allowed to go. Rul
 
 ```mermaid
 pie showData title Default tiers for the 31 rules Ariamend knows
-    "auto: fix, gate, deliver" : 16
-    "auto-review: fix, gate, label as draft" : 5
-    "suggest: propose only, never applied" : 8
+    "auto: fix, gate, deliver" : 11
+    "auto-review: fix, gate, label as draft" : 8
+    "suggest: propose only, never applied" : 10
     "report: explain only" : 2
 ```
 
 | Tier          | What happens                                                                                                      | Examples                                                               |
 | ------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | `auto`        | Fixed, gated and delivered                                                                                        | `button-name`, `link-name`, `label`, `select-name`, `list`, ARIA rules |
-| `auto-review` | Fixed and gated. The text the model wrote is marked "Draft: please review."                                       | `image-alt`, `svg-img-alt`                                             |
-| `suggest`     | A proposed diff in the evidence pack. Never applied, because it changes design or needs code outside the template | `color-contrast`, `target-size`, `document-title`                      |
+| `auto-review` | Fixed and gated. The text the model wrote is marked "Draft: please review."                                       | `image-alt`, `svg-img-alt`, `aria-valid-attr-value`, `frame-title`     |
+| `suggest`     | A proposed diff in the evidence pack. Never applied, because it changes design or needs code outside the template | `color-contrast`, `target-size`, `nested-interactive`                  |
 | `report`      | Explained only. Needs content a person must supply                                                                | `video-caption`, any unknown rule                                      |
 
 You can move a rule to a stricter or looser tier in config.
@@ -100,6 +100,9 @@ You can move a rule to a stricter or looser tier in config.
 | `ariamend scan`                                                | Built    |
 | Nuxt 4 fixture storefront with seeded violations               | Built    |
 | Nuxt adapter: maps a failing element to its component file     | Built    |
+| Next.js and React (Vite) adapters, Next.js fixture storefront  | Built    |
+| Safety gate for JSX and TSX, read with your own TypeScript     | Built    |
+| Per-element checks: still visible, still exposed, same look    | Built    |
 | Agent tools and path guard (read-only, staged edits)           | Built    |
 | The six gates, triage and the fix workspace                    | Built    |
 | Agent loop, model routing, cost meter and budget               | Built    |
@@ -109,7 +112,7 @@ You can move a rule to a stricter or looser tier in config.
 | GitHub Action (runs from this repository's checkout)           | Built    |
 | `ariamend` npm package (CLI and config API), packed and tested | Built    |
 | npm release 0.1.0 and the `v0` Action tag                      | Released |
-| Next.js adapter, AccessLint engine, SARIF import               | Planned  |
+| AccessLint engine, SARIF import                                | Planned  |
 
 ### Install
 
@@ -300,8 +303,9 @@ flowchart LR
 ```
 
 - The model reads through a small set of tools and can only propose exact-match edits. It never gets a shell, network access or write access.
-- Only a component's `<template>` can be changed automatically. The gate reads it with your project's own Vue compiler, so it sees what Vue will compile, and every existing element must still be there, in order, with only additions from a short list: naming and ARIA attributes, labels, simple elements. Script, style, comments, new handlers, links and URLs are rejected, and so is anything moved, swapped or removed, because your checks and build run the code afterwards.
-- Your dev server, checks and build never receive the API key.
+- Only markup can be changed automatically: a Vue component's `<template>`, or the JSX in a `.tsx` or `.jsx` file. The gate reads it with your project's own Vue compiler or TypeScript, so it sees what your build will see, and every existing element must still be there, in order, with only additions from a short list: naming and ARIA attributes, labels, simple elements. Script, style, comments, new handlers, links and URLs are rejected, and so is anything moved, swapped or removed, because your checks and build run the code afterwards. In a JSX file, every character outside the markup (imports, hooks, handlers, types) must stay exactly as it was.
+- After a fix, each fixed element must still be on the page, visible, not hidden from assistive technology, and look the same. A fix that hides the problem fails.
+- Your dev server, checks and build never receive the API key. In the Action on Linux runners, they also run as a separate user that cannot read `.git`, the runner's temp folder or Ariamend's process, and cannot change `node_modules`. See [SECURITY.md](SECURITY.md) for what it can still reach.
 - `.env` files, denied paths and large files are never sent.
 - Ariamend never pushes to protected branches, merges or force-pushes. A person reviews every pull request.
 - No telemetry.
@@ -327,7 +331,8 @@ It is also not an overlay. It changes your source code through pull requests and
 | 3         | Pull request delivery, evidence pack, GitHub Action                                  | Built    |
 | 3.1       | One public npm package; the Action runs the project's installed copy                 | Built    |
 | 3.2       | npm release 0.1.0 and the `v0` Action tag                                            | Released |
-| 4         | Next.js adapter, AccessLint engine option, SARIF import                              | Planned  |
+| 4a        | Next.js and React adapters, JSX safety gate, Next.js fixture                         | Built    |
+| 4b        | AccessLint engine option, SARIF import                                               | Planned  |
 | 5         | Fix-on-label for open pull requests                                                  | Planned  |
 | Later     | SvelteKit, Astro, Hydrogen, as people ask                                            | Planned  |
 
@@ -355,7 +360,7 @@ Arrows point at what a package depends on. `core` never imports from `fix`. Only
 
 ```text
 packages/    the six packages above
-fixtures/    small storefronts with seeded violations (nuxt-app today)
+fixtures/    small storefronts with seeded violations (nuxt-app, next-app)
 evals/       fix eval cases and results
 examples/    a config, a journey and a workflow to copy
 ```
@@ -376,7 +381,7 @@ pnpm check
 pnpm test:fixtures
 ```
 
-`pnpm test:fixtures` starts the Nuxt fixture, scans it in Chromium and fails unless the scan finds every seeded violation and nothing else.
+`pnpm test:fixtures` starts the Nuxt and Next.js fixtures, scans them in Chromium and fails unless each scan finds every seeded violation and nothing else. It also runs the full fix pipeline with a scripted model, so no API key or credit is needed.
 
 Working rules for contributors and coding agents are in [AGENTS.md](AGENTS.md). The short version: TypeScript strict, Zod at every boundary, small pure functions, deterministic output, a test with every behaviour change, and no new runtime dependency without asking.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type AxeViolations, fromAxeViolations, wcagCriteria } from "./axe.js";
+import { type AxeViolations, fromAxeViolations, wcagCriteria, withinTags } from "./axe.js";
 
 describe("wcagCriteria", () => {
   it("reads success criteria and skips level and category tags", () => {
@@ -50,5 +50,14 @@ describe("fromAxeViolations", () => {
   it('maps a missing impact to "unknown"', () => {
     const noImpact = { ...violation, impact: null, nodes: [{ html: "<a></a>", impact: null, target: ["a"] }] };
     expect(fromAxeViolations([noImpact] as unknown as AxeViolations)[0]?.impact).toBe("unknown");
+  });
+});
+
+describe("withinTags", () => {
+  it("matches a rule that carries any configured tag, as axe's own tag filter does", () => {
+    const tags = ["wcag2a", "wcag2aa", "wcag21aa"];
+    expect(withinTags(["cat.name-role-value", "wcag2a", "wcag412"], tags)).toBe(true);
+    expect(withinTags(["cat.aria", "best-practice"], tags)).toBe(false);
+    expect(withinTags([], tags)).toBe(false);
   });
 });

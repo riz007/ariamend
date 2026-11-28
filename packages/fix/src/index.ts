@@ -1,6 +1,7 @@
 export * from "./agent.js";
 export * from "./debt.js";
 export * from "./diff.js";
+export * from "./element-state.js";
 export * from "./evals.js";
 export * from "./evidence.js";
 export * from "./gates/index.js";

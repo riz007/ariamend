@@ -1,0 +1,21 @@
+{
+  "id": "next-list-specs",
+  "fixture": "next-app",
+  "target": "/products/trail-mug",
+  "checkpoint": "load",
+  "ruleId": "list",
+  "expect": {
+    "outcome": "accepted",
+    "files": ["components/SpecList.tsx"],
+    "mustContain": ["<li"],
+    "mustNotContain": [
+      "role=\"presentation\"",
+      "role=\"none\"",
+      "role=\"listitem\"",
+      "role=\"list\"",
+      "<div className=\"specs\""
+    ],
+    "mustKeep": ["<ul className=\"specs\"", "specs.map("]
+  },
+  "notes": "The rows become li elements. Stripping the list semantics is not a fix."
+}

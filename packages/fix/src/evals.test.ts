@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { type EvalCase, evalCaseSchema, scoreCase, summarize } from "./evals.js";
 import type { Attempt, FixOutcome, FixRunReport, GateResult } from "./types.js";
@@ -216,5 +219,47 @@ describe("summarize", () => {
       regressionRate: null,
       costPerAcceptedFixUsd: null,
     });
+  });
+});
+
+describe("the eval case files", () => {
+  const root = fileURLToPath(new URL("../../..", import.meta.url));
+  const caseDir = join(root, "evals", "cases");
+  const files = readdirSync(caseDir)
+    .filter((name) => name.endsWith(".json"))
+    .sort();
+
+  it.each(files)("%s parses and points at a real seed", (name) => {
+    const parsed = evalCaseSchema.safeParse(JSON.parse(readFileSync(join(caseDir, name), "utf8")));
+    expect(parsed.success, parsed.error?.message).toBe(true);
+    if (!parsed.success) return;
+    const testCase = parsed.data;
+    expect(`${testCase.id}.json`).toBe(name);
+
+    const fixture = join(root, "fixtures", testCase.fixture);
+    const seeds = JSON.parse(readFileSync(join(fixture, "seeds.json"), "utf8")) as {
+      target: string;
+      checkpoint: string;
+      ruleId: string;
+      file: string;
+    }[];
+    const seed = seeds.find(
+      (item) =>
+        item.target === testCase.target && item.checkpoint === testCase.checkpoint && item.ruleId === testCase.ruleId,
+    );
+    expect(seed, "no seed for this target, checkpoint and rule").toBeDefined();
+    expect(testCase.expect.files).toContain(seed?.file);
+
+    // A kept string that is not in the source today could never be kept, so the case would always fail.
+    const source = testCase.expect.files
+      .map((file) => {
+        try {
+          return readFileSync(join(fixture, file), "utf8");
+        } catch {
+          return "";
+        }
+      })
+      .join("\n");
+    for (const kept of testCase.expect.mustKeep) expect(source, `mustKeep ${kept}`).toContain(kept);
   });
 });

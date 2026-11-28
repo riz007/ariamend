@@ -36,25 +36,156 @@ export function redactSecrets(text: string, env: NodeJS.ProcessEnv = process.env
   return redacted;
 }
 
+// Withholding variables is not a boundary once project code runs: it could still read our process, our files
+// or the runner's. In CI the Action creates a user that can reach only the workspace, and every project
+// command runs as that user. See packages/action/scripts/sandbox-user.sh.
+const SANDBOX_USER_ENV = "ARIAMEND_SANDBOX_USER";
+const USER_NAME = /^[a-z_][a-z0-9_-]{0,31}$/;
+// By absolute path: the runner's PATH can include folders the sandbox user writes, such as node_modules/.bin.
+const SUDO = "/usr/bin/sudo";
+
+/** The first line the sandboxed shell writes, so we know which process group to stop. */
+const GROUP_MARKER = /^ariamend-group (\d+)$/;
+const GROUP_SCRIPT = 'printf "ariamend-group %s\\n" "$$" >&2; exec /bin/sh -c "$1"';
+
+/** The user project commands run as, when the Action set one up. Only on Linux, where the Action can create it. */
+export function sandboxUser(env: NodeJS.ProcessEnv = process.env, platform = process.platform): string | undefined {
+  const user = env[SANDBOX_USER_ENV];
+  if (user === undefined || user === "" || platform !== "linux") return undefined;
+  if (!USER_NAME.test(user)) throw new Error(`${SANDBOX_USER_ENV} is not a valid user name: ${JSON.stringify(user)}`);
+  return user;
+}
+
+/**
+ * How a project command is started. Sandboxed, sudo runs it as the sandbox user with that user's HOME and
+ * our PATH (sudo would otherwise reset PATH and lose the runner's Node), and setsid gives it a process group
+ * of its own that the sandbox user can stop. `-n` fails at once instead of waiting for a password.
+ */
+export function invocation(
+  command: string,
+  user: string | undefined,
+  env: NodeJS.ProcessEnv,
+): { file: string; args: string[]; shell: boolean } {
+  if (user === undefined) return { file: command, args: [], shell: true };
+  return {
+    file: SUDO,
+    args: [
+      "-n",
+      "-E",
+      "-H",
+      "-u",
+      user,
+      "--",
+      "env",
+      `PATH=${env.PATH ?? "/usr/local/bin:/usr/bin:/bin"}`,
+      "setsid",
+      "-w",
+      "/bin/sh",
+      "-c",
+      GROUP_SCRIPT,
+      "ariamend",
+      command,
+    ],
+    shell: false,
+  };
+}
+
+interface Sandboxed {
+  user: string;
+  group?: number;
+}
+const sandboxed = new WeakMap<ChildProcess, Sandboxed>();
+
 export function spawnShell(command: string, cwd: string): ChildProcess {
-  return spawn(command, {
+  const env = scrubbedEnv();
+  const user = sandboxUser();
+  const how = invocation(command, user, env);
+  const child = spawn(how.file, how.args, {
     cwd,
-    env: scrubbedEnv(),
-    shell: true,
+    env,
+    shell: how.shell,
     // Own process group, so stopping it also stops whatever the shell started.
     detached: process.platform !== "win32",
     stdio: ["ignore", "pipe", "pipe"],
   });
+  if (user !== undefined) {
+    const state: Sandboxed = { user };
+    sandboxed.set(child, state);
+    let pending = "";
+    const watch = (chunk: Buffer) => {
+      pending += chunk.toString("utf8");
+      // Only the first marker counts: it is written before the project command starts.
+      for (const line of pending.split("\n").slice(0, -1)) {
+        const match = GROUP_MARKER.exec(line.trim());
+        if (match) {
+          state.group = Number(match[1]);
+          child.stderr?.off("data", watch);
+          return;
+        }
+      }
+      if (pending.length > 4096) child.stderr?.off("data", watch);
+    };
+    child.stderr?.on("data", watch);
+  }
+  return child;
 }
 
 function signalTree(child: ChildProcess, signal: NodeJS.Signals): void {
   if (child.pid === undefined) return;
+  const sandbox = sandboxed.get(child);
+  if (sandbox?.group !== undefined) {
+    // The group belongs to the sandbox user, so only that user can signal it. The shell's own kill is used
+    // because minimal images have no kill binary. If that fails, sudo still passes a signal to the shell.
+    const pid = child.pid;
+    spawn(
+      SUDO,
+      [
+        "-n",
+        "-u",
+        sandbox.user,
+        "--",
+        "/bin/sh",
+        "-c",
+        'kill -s "$1" -- "-$2"',
+        "ariamend",
+        signal.replace(/^SIG/, ""),
+        String(sandbox.group),
+      ],
+      { stdio: "ignore" },
+    )
+      .once("error", () => {})
+      .once("exit", (code) => {
+        if (code === 0) return;
+        try {
+          process.kill(pid, signal);
+        } catch {
+          // Already gone.
+        }
+      });
+    return;
+  }
   try {
     if (process.platform === "win32") child.kill(signal);
+    // Before the group is known, signal sudo, which passes the signal on to the command.
+    else if (sandbox) process.kill(child.pid, signal);
     else process.kill(-child.pid, signal);
   } catch {
     // Already gone.
   }
+}
+
+/**
+ * Kill every process the sandbox user owns. A process that started its own session (a daemon, a double
+ * fork) escapes the group kill, and could keep writing to the workspace after its command ended.
+ * Only call it when no project command should still be running.
+ */
+export async function stopSandboxProcesses(user: string | undefined = sandboxUser()): Promise<void> {
+  if (user === undefined) return;
+  await new Promise<void>((done) => {
+    spawn(SUDO, ["-n", "-u", user, "--", "/bin/sh", "-c", "kill -9 -1"], { stdio: "ignore" })
+      .once("error", () => done())
+      .once("exit", () => done());
+  });
 }
 
 export async function stopProcess(child: ChildProcess): Promise<void> {
@@ -76,7 +207,7 @@ export function captureTail(child: ChildProcess, maxLines = OUTPUT_TAIL_LINES): 
   const keep = (stream: "stdout" | "stderr") => (chunk: Buffer) => {
     const pieces = (partial[stream] + chunk.toString("utf8")).split("\n");
     partial[stream] = pieces.pop() ?? "";
-    lines.push(...pieces.filter(Boolean));
+    lines.push(...pieces.filter((line) => line !== "" && !GROUP_MARKER.test(line.trim())));
     lines.splice(0, Math.max(0, lines.length - maxLines));
   };
   child.stdout?.on("data", keep("stdout"));

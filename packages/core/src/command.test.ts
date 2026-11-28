@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { redactSecrets, runCommand, scrubbedEnv } from "./command.js";
+import { invocation, redactSecrets, runCommand, sandboxUser, scrubbedEnv } from "./command.js";
 
 describe("runCommand", () => {
   it("reports the exit code and the output tail", async () => {
@@ -73,5 +73,40 @@ describe("redactSecrets", () => {
     expect(redactSecrets("postgres://admin:hunter2@db.internal/shop", {})).toBe(
       "postgres://[redacted]@db.internal/shop",
     );
+  });
+});
+
+describe("sandboxUser", () => {
+  it("is used only on Linux, and only when the Action set it", () => {
+    expect(sandboxUser({ ARIAMEND_SANDBOX_USER: "ariamend-sandbox" }, "linux")).toBe("ariamend-sandbox");
+    expect(sandboxUser({ ARIAMEND_SANDBOX_USER: "ariamend-sandbox" }, "darwin")).toBeUndefined();
+    expect(sandboxUser({}, "linux")).toBeUndefined();
+    expect(sandboxUser({ ARIAMEND_SANDBOX_USER: "" }, "linux")).toBeUndefined();
+  });
+
+  it("refuses a value that is not a plain user name", () => {
+    expect(() => sandboxUser({ ARIAMEND_SANDBOX_USER: "root -- sh" }, "linux")).toThrow(/not a valid user name/);
+    expect(() => sandboxUser({ ARIAMEND_SANDBOX_USER: "-uroot" }, "linux")).toThrow();
+  });
+
+  it("is withheld from the project's commands", () => {
+    expect(scrubbedEnv({ ARIAMEND_SANDBOX_USER: "x", PATH: "/bin" })).toEqual({ PATH: "/bin" });
+  });
+});
+
+describe("invocation", () => {
+  it("runs the command through a shell when there is no sandbox user", () => {
+    expect(invocation("pnpm build", undefined, {})).toEqual({ file: "pnpm build", args: [], shell: true });
+  });
+
+  it("runs it as the sandbox user, in its own process group, with our PATH and no shell of ours", () => {
+    const how = invocation("pnpm build; echo $HOME", "ariamend-sandbox", { PATH: "/opt/node/bin:/usr/bin" });
+    expect(how.file).toBe("/usr/bin/sudo");
+    expect(how.shell).toBe(false);
+    expect(how.args.slice(0, 6)).toEqual(["-n", "-E", "-H", "-u", "ariamend-sandbox", "--"]);
+    expect(how.args).toContain("PATH=/opt/node/bin:/usr/bin");
+    expect(how.args).toContain("setsid");
+    // The command is one argument to the sandboxed shell, never part of a command line we build.
+    expect(how.args.at(-1)).toBe("pnpm build; echo $HOME");
   });
 });

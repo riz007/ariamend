@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import { inputVariable, isSafeEvent, parseInputs, readInput } from "./inputs.js";
+import { inputVariable, isSafeEvent, parseInputs, readInput, sandboxedEvidenceDir } from "./inputs.js";
 
 const from = (values: Record<string, string>) => (name: string) => values[name] ?? "";
 const keys = { "anthropic-api-key": "sk-test", "github-token": "ghs_test" };
@@ -80,6 +80,7 @@ describe("action.yml", () => {
       "budget-usd",
       "config",
       "github-token",
+      "isolate",
       "license-key",
       "max-fixes",
       "mode",
@@ -90,5 +91,17 @@ describe("action.yml", () => {
     const variables = [...action.matchAll(/^ {8}(INPUT_[^:]+):/gm)].map((match) => match[1] as string);
     expect(variables.length).toBe(inputs.length);
     for (const variable of variables) expect(variable, variable).toMatch(/^[A-Z_][A-Z0-9_]*$/);
+  });
+});
+
+describe("sandboxedEvidenceDir", () => {
+  it("moves the evidence pack to the runner's temp folder only when commands run sandboxed", () => {
+    const sandboxed = { ARIAMEND_SANDBOX_USER: "ariamend-sandbox", RUNNER_TEMP: "/home/runner/work/_temp" };
+    if (process.platform === "linux") {
+      expect(sandboxedEvidenceDir(sandboxed)).toBe("/home/runner/work/_temp/ariamend-evidence");
+    } else {
+      expect(sandboxedEvidenceDir(sandboxed)).toBeUndefined();
+    }
+    expect(sandboxedEvidenceDir({ RUNNER_TEMP: "/home/runner/work/_temp" })).toBeUndefined();
   });
 });

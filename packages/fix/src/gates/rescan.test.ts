@@ -110,3 +110,82 @@ describe("rescanGate", () => {
     expect(rescanGate([close], scan(label), scan(label)).passed).toBe(false);
   });
 });
+
+describe("rescanGate: elements, other rules and needs-review results", () => {
+  const state = (overrides: Partial<import("../element-state.js").ElementState> = {}) => ({
+    found: true,
+    visible: true,
+    exposed: true,
+    width: 44,
+    height: 44,
+    ...overrides,
+  });
+  const withElements = (input: RescanInput, states: Record<string, ReturnType<typeof state>>): RescanInput => ({
+    ...input,
+    elements: new Map(Object.entries(states)),
+  });
+
+  it("passes when the element is still there, visible and exposed", () => {
+    const result = rescanGate(
+      [close],
+      withElements(scan(close), { [close.fingerprint]: state() }),
+      withElements(scan(), { [close.fingerprint]: state() }),
+    );
+    expect(result.passed).toBe(true);
+  });
+
+  it.each([
+    ["hidden", { visible: false }, "no longer visible"],
+    ["put inside aria-hidden or inert", { exposed: false }, "aria-hidden or inert"],
+  ])("fails when the element was %s, even though the finding cleared", (_name, after, message) => {
+    const result = rescanGate(
+      [close],
+      withElements(scan(close), { [close.fingerprint]: state() }),
+      withElements(scan(), { [close.fingerprint]: state(after) }),
+    );
+    expect(result).toMatchObject({ passed: false, detail: expect.stringContaining(message) });
+  });
+
+  it("does not fail an element its selector no longer finds, because a new label shifts :nth-child", () => {
+    const result = rescanGate(
+      [close],
+      withElements(scan(close), { [close.fingerprint]: state() }),
+      withElements(scan(), { [close.fingerprint]: state({ found: false, visible: false, exposed: false }) }),
+    );
+    expect(result.passed).toBe(true);
+  });
+
+  it("does not judge elements it could not follow, or that were already missing", () => {
+    const before = withElements(scan(close), { [close.fingerprint]: state({ unknown: true }) });
+    expect(
+      rescanGate([close], before, withElements(scan(), { [close.fingerprint]: state({ found: false }) })).passed,
+    ).toBe(true);
+
+    const missing = withElements(scan(close), { [close.fingerprint]: state({ found: false }) });
+    expect(
+      rescanGate([close], missing, withElements(scan(), { [close.fingerprint]: state({ found: false }) })).passed,
+    ).toBe(true);
+  });
+
+  it("fails when a finding becomes a needs-review result instead of clearing", () => {
+    const after: RescanInput = { ...scan(), incomplete: [finding(".close")] };
+    expect(rescanGate([close], scan(close), after)).toMatchObject({
+      passed: false,
+      detail: expect.stringContaining("needs a person to check"),
+    });
+  });
+
+  it("ignores needs-review results that were already there", () => {
+    const before: RescanInput = { ...scan(close), incomplete: [finding(".close")] };
+    const after: RescanInput = { ...scan(), incomplete: [finding(".close")] };
+    expect(rescanGate([close], before, after).passed).toBe(true);
+  });
+
+  it("fails when a fix trips a rule outside the configured tags", () => {
+    const after: RescanInput = { ...scan(), otherFindings: [finding(".close", "landmark-unique")] };
+    expect(rescanGate([close], scan(close), after)).toMatchObject({
+      passed: false,
+      detail: expect.stringContaining("landmark-unique"),
+    });
+  });
+});

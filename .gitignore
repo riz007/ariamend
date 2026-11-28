@@ -29,6 +29,8 @@ evals/runs/
 # fixture build output
 .nuxt/
 .output/
+.next/
+next-env.d.ts
 .data/
 
 # copied from packages/fix at build time

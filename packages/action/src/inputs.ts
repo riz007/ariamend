@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { sandboxUser } from "@ariamend/core";
 import { z } from "zod";
 
 const optionalNumber = (check: z.ZodNumber) =>
@@ -51,4 +53,11 @@ const SAFE_EVENTS = new Set(["schedule", "workflow_dispatch", "push"]);
 
 export function isSafeEvent(event: string): boolean {
   return SAFE_EVENTS.has(event);
+}
+
+/** Where the evidence pack goes when project commands run as the sandbox user: out of that user's reach. */
+export function sandboxedEvidenceDir(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const temp = env.RUNNER_TEMP;
+  if (sandboxUser(env) === undefined || !temp) return undefined;
+  return join(temp, "ariamend-evidence");
 }

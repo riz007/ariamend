@@ -13,14 +13,9 @@ export const DEFAULT_RULE_TIERS: Readonly<Record<string, FixTier>> = {
   "aria-allowed-attr": "auto",
   "aria-required-attr": "auto",
   "aria-valid-attr": "auto",
-  "aria-valid-attr-value": "auto",
-  "aria-hidden-focus": "auto",
   "aria-dialog-name": "auto",
-  "frame-title": "auto",
   list: "auto",
   listitem: "auto",
-  "duplicate-id-aria": "auto",
-  "nested-interactive": "auto",
 
   // The model writes content a person must check.
   "image-alt": "auto-review",
@@ -28,6 +23,11 @@ export const DEFAULT_RULE_TIERS: Readonly<Record<string, FixTier>> = {
   "role-img-alt": "auto-review",
   "input-image-alt": "auto-review",
   "area-alt": "auto-review",
+  // Choosing what an id reference should point to, or whether hidden content should be reachable,
+  // depends on what the content means.
+  "aria-valid-attr-value": "auto-review",
+  "aria-hidden-focus": "auto-review",
+  "frame-title": "auto-review",
 
   // Visual or design-token changes. Proposed in the comment, never applied.
   "color-contrast": "suggest",
@@ -35,6 +35,10 @@ export const DEFAULT_RULE_TIERS: Readonly<Record<string, FixTier>> = {
   "scrollable-region-focusable": "suggest",
   "meta-viewport": "suggest",
   "heading-order": "suggest",
+  // The usual fixes restructure markup (unwrapping a control) or rename ids that scripts and styles
+  // may depend on, which the safety gate cannot judge.
+  "nested-interactive": "suggest",
+  "duplicate-id-aria": "suggest",
 
   // Fixed in script or config (useHead, nuxt.config), which automatic fixes may not touch.
   "html-has-lang": "suggest",

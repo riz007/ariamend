@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+- **Next.js and React.** New adapters for Next.js (App Router) and React on Vite. Source hints come from React's dev-only component owners, matched to the components declared in your source. A Next.js 16 fixture storefront has the same ten seeded violations as the Nuxt one, with ten eval cases.
+- The safety gate reads `.tsx` and `.jsx` files with your project's own TypeScript. Only JSX can change; any change to code outside it (imports, hooks, handlers, types) is rejected, and so is new code in braces.
+- The rescan fails a fix when the fixed element is gone, no longer visible, inside `aria-hidden` or `inert`, or when its finding moves to axe's "needs review" results.
+- Every axe rule now runs. Violations outside the configured tags are not reported, but a fix that causes one is rejected as a regression.
+- The visual gate also compares each fixed element on its own, so a small visible change no longer hides inside a whole-page ratio.
+- The fallback model is used when the primary one is overloaded or unreachable, not only when it refuses.
+- The safety gate rejects generic names ("button", "link", "icon"), a `value` on anything but a button-type input, a positive `tabindex`, and names that leave out the visible text. Visible text is now read from the whole control, including child elements, and a name is flagged for review when part of that text comes from code.
+- In the Action, a file that no longer matches the checked-out commit when Ariamend first edits it is refused, so nothing a project command wrote during the run can travel with a fix.
+- In JSX, HTML entities are decoded before any check, and new text or values that contain one are rejected. Props cannot move past a `{...spread}`, and an element with a spread cannot gain a fixed `type`, `name`, `id` or similar attribute it may already set.
+- The rescan no longer fails a fix because the element's selector stopped matching (a new `<label>` shifts `:nth-child`). Each fixed element is compared on the area both crops share, so a one-pixel rounding change is not counted as a visual change.
+- Tiers: `aria-valid-attr-value`, `aria-hidden-focus` and `frame-title` are `auto-review`; `nested-interactive` and `duplicate-id-aria` are `suggest`.
+- `pnpm evals` runs only the fix groups the selected cases need.
+- **The Action runs your project's commands as a separate user** on Linux runners with passwordless sudo. That user, `ariamend-sandbox`, cannot read `.git`, the runner's temp folder or Ariamend's process, and cannot change `node_modules`. Every process it started is stopped when the run ends. When it is in use, the evidence pack is written under the runner's temp folder (the `evidence-path` output says where). New input `isolate`: `auto` (default) warns and carries on where it cannot be set up, `true` fails instead, `false` turns it off. A CI job checks the boundary on a real runner.
+
 ## 0.1.0 (2026-11-15)
 
 First release. Nuxt and Vue projects; Next.js is next. Early: expect rough edges, and review every pull request it opens.

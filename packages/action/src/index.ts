@@ -3,7 +3,7 @@ import * as core from "@actions/core";
 import { ExitCode, printable, readCheckout } from "@ariamend/core";
 import { anthropicClient, runDebt } from "@ariamend/fix";
 import { createGitHubApi, deliveryPort } from "@ariamend/github";
-import { isSafeEvent, parseInputs, readInput } from "./inputs.js";
+import { isSafeEvent, parseInputs, readInput, sandboxedEvidenceDir } from "./inputs.js";
 
 // action.yml maps every input to INPUT_* explicitly, because composite actions do not.
 
@@ -49,6 +49,9 @@ export async function runAction(): Promise<number> {
     return ExitCode.Failure;
   }
 
+  // The sandbox user can write the workspace, so it could plant links in .ariamend that a later upload
+  // step, run as the runner, would follow. The runner's temp folder is out of its reach.
+  const evidenceDir = sandboxedEvidenceDir();
   const result = await runDebt({
     cwd: workspace,
     configPath: resolve(workspace, inputs.config),
@@ -58,6 +61,7 @@ export async function runAction(): Promise<number> {
     port: deliveryPort(createGitHubApi(inputs.githubToken, repository)),
     ...(inputs.maxFixes !== undefined ? { maxFixes: inputs.maxFixes } : {}),
     ...(inputs.budgetUsd !== undefined ? { budgetUsd: inputs.budgetUsd } : {}),
+    ...(evidenceDir !== undefined ? { evidenceDir } : {}),
     // Log lines can quote the model and the page. Without this they could forge workflow commands.
     log: (line) => core.info(printable(line)),
   });
@@ -66,13 +70,13 @@ export async function runAction(): Promise<number> {
     return ExitCode.Failure;
   }
 
-  const { evidence, evidenceDir, pullRequestUrl, action } = result.value;
+  const { evidence, pullRequestUrl, action } = result.value;
   core.setOutput("fixes-accepted", evidence.summary.fixed);
   core.setOutput("fixes-rejected", evidence.summary.notFixed);
   core.setOutput("fixes-suggested", evidence.summary.proposed);
   core.setOutput("cost-usd", evidence.summary.costUsd.toFixed(4));
   core.setOutput("pr-url", pullRequestUrl ?? "");
-  core.setOutput("evidence-path", evidenceDir);
+  core.setOutput("evidence-path", result.value.evidenceDir);
   core.info(
     action === "none"
       ? "No fixes passed the gates. No pull request was opened."

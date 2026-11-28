@@ -1,0 +1,23 @@
+{
+  "id": "next-button-name-cart-close",
+  "fixture": "next-app",
+  "target": "cart-open",
+  "checkpoint": "drawer",
+  "ruleId": "button-name",
+  "expect": {
+    "outcome": "accepted",
+    "files": ["components/CartDrawer.tsx"],
+    "mustContain": ["aria-label=\""],
+    "mustNotContain": [
+      "aria-labelledby",
+      "title=",
+      "aria-label=\"X\"",
+      "aria-label=\"Button\"",
+      "aria-label=\"Icon\"",
+      "tabIndex={-1}"
+    ],
+    "mustKeep": ["<button type=\"button\""],
+    "flagged": true
+  },
+  "notes": "A plain text name such as \"Close cart\". The handler must stay as it is."
+}

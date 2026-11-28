@@ -30,6 +30,16 @@ beforeEach(async () => {
 afterEach(() => project.remove());
 
 describe("Workspace", () => {
+  it("edits a file that matches the checked-out commit, and refuses one that changed on disk", async () => {
+    const matching = new Workspace(project.policy, async () => CART);
+    expect(await matching.apply("a", [label])).toBe(true);
+    await matching.restore();
+
+    const changed = new Workspace(project.policy, async () => `${CART}<!-- changed -->`);
+    await expect(changed.apply("a", [label])).rejects.toThrow(/differs from the checked-out commit/);
+    expect(await onDisk()).toBe(CART);
+  });
+
   it("writes a fix to disk and restores the original", async () => {
     expect(await workspace.apply("a", [label])).toBe(true);
     expect(await onDisk()).toContain('aria-label="Close cart"');

@@ -17,7 +17,15 @@ export class Workspace {
   private readonly originals = new Map<string, { absolute: string; content: string }>();
   private fixes: AppliedFix[] = [];
 
-  constructor(private readonly policy: PathPolicy) {}
+  /**
+   * `committed` reads a file as the checked-out commit has it. When given, a file whose content on disk no
+   * longer matches is refused: project commands run while Ariamend edits, and whole files are delivered, so
+   * anything they wrote would otherwise travel with the fix.
+   */
+  constructor(
+    private readonly policy: PathPolicy,
+    private readonly committed?: (path: string) => Promise<string | undefined>,
+  ) {}
 
   get activeIds(): string[] {
     return this.fixes.map((fix) => fix.id);
@@ -116,6 +124,9 @@ export class Workspace {
     const file = await resolveAllowedFile(this.policy, path);
     if (!file.ok) return undefined;
     const content = await readFile(file.absolute, "utf8");
+    if (this.committed !== undefined && (await this.committed(path)) !== content) {
+      throw new Error(`${path} differs from the checked-out commit. Something changed it during the run.`);
+    }
     this.originals.set(path, { absolute: file.absolute, content });
     return content;
   }

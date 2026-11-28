@@ -48,6 +48,10 @@ export interface ScanReport {
   engine: { id: EngineId; version: string };
   scanned: ScannedCheckpoint[];
   findings: Finding[];
+  /** Violations of rules outside the configured tags. Not reported or fixed; used to spot regressions. */
+  otherFindings: Finding[];
+  /** Results the engine could not decide. Not reported or fixed; used to spot regressions. */
+  incomplete: Finding[];
   failures: ScanFailure[];
 }
 

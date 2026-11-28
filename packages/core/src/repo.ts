@@ -36,3 +36,14 @@ export async function readCheckout(repoRoot: string): Promise<Checkout> {
     .sort();
   return { head, changed };
 }
+
+/** A file as `commit` has it, by a path relative to `dir`. Undefined when the commit has no such file. */
+export async function readCommitted(dir: string, commit: string, path: string): Promise<string | undefined> {
+  if (!/^[0-9a-f]{40,64}$/.test(commit)) throw new Error(`Not a commit id: ${commit}`);
+  try {
+    const shown = await run("git", ["show", `${commit}:./${path}`], { cwd: dir, maxBuffer: 50 * 1024 * 1024 });
+    return shown.stdout;
+  } catch {
+    return undefined;
+  }
+}

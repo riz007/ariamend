@@ -21,7 +21,12 @@ export interface EngineScanOptions {
 
 export interface EngineScanResult {
   engineVersion: string;
+  /** Violations of rules within the configured tags. These are the findings Ariamend reports and fixes. */
   findings: RawFinding[];
+  /** Violations of every other rule, e.g. best practices. Never reported; the rescan uses them to spot regressions. */
+  otherFindings: RawFinding[];
+  /** Results the engine could not decide and a person must check. The rescan uses them to spot regressions. */
+  incomplete: RawFinding[];
 }
 
 export interface ScanEngine {
